@@ -1,0 +1,635 @@
+{
+  "schema_version": 1,
+  "method": "PARTS — Policy Adaptation with RL on Targeted Subtasks",
+  "created_at_utc": "2026-09-10T01:05:09.783720+00:00",
+  "format": "git binary full-index unified diff; existing tracked changes followed by explicit untracked source additions",
+  "scope": "Real-world runtime and configuration integration only; station calibration, unrelated teleoperation/device edits, weights, recordings, logs and credentials are excluded.",
+  "dependencies": [
+    {
+      "name": "limb",
+      "base_commit": "66f00750cfd254a9d7cc5558231fc5b2e44a1e8d",
+      "local_source_head": "2e2046e092dca48f7f2f1fc6810bbf872e4b57d7",
+      "published_branch": "YAM-abc",
+      "source_repository": "https://github.com/Destiny000621/limb-yam",
+      "upstream_repository": "https://github.com/TToTMooN/limb",
+      "base_availability": "Verified with git ls-remote: refs/heads/YAM-abc resolves to the pinned patch base. Selected changes since the local source HEAD and since this public ancestor are included.",
+      "license": {
+        "repository_license": "No repository-wide license file or pyproject license field at the pinned base.",
+        "retained_notices": [
+          "licenses/limb-openpi-client-NOTICE.md"
+        ],
+        "note": "The vendored client notice applies to that client only. PARTS does not assign a license to upstream limb code."
+      },
+      "patch": "limb-parts.patch",
+      "patch_sha256": "9b8930a7c5ac5e06265af173fa07402dcde4336af75e6cf68335c9a452884bfe",
+      "patch_bytes": 1126420,
+      "tracked_modified_files": 15,
+      "new_source_files": 56,
+      "files": [
+        {
+          "path": "configs/collection_eval_SFT.yaml",
+          "change": "modified",
+          "sha256_after_apply": "eb68f8a46b787ecd69ee68b205e8b9d9565ee39990f164edbde889b898829ffc",
+          "bytes_after_apply": 5116
+        },
+        {
+          "path": "configs/earbud_chain_eval.yaml",
+          "change": "added",
+          "sha256_after_apply": "5b0aafb963cdafc3720f03ee887968f68fc3980effbc44b9b69fdc84b664e328",
+          "bytes_after_apply": 3129
+        },
+        {
+          "path": "configs/earbud_chain_train.yaml",
+          "change": "added",
+          "sha256_after_apply": "a593963ec6f13d952b329487d652adac67b83c3ac97ed4c111d47f02d5e8fe96",
+          "bytes_after_apply": 3410
+        },
+        {
+          "path": "configs/earbud_eval_sft.yaml",
+          "change": "added",
+          "sha256_after_apply": "76f94c9056c04729d58a037aa40a33852a7f7b52afb373c046851f16c44c5cce",
+          "bytes_after_apply": 492
+        },
+        {
+          "path": "configs/lego_eval_baseline.yaml",
+          "change": "added",
+          "sha256_after_apply": "51fe4b545cb8628d42775596c4f92abb693bb1adce0679289db9a7d31718fc74",
+          "bytes_after_apply": 302
+        },
+        {
+          "path": "configs/lego_eval_sft.yaml",
+          "change": "added",
+          "sha256_after_apply": "10dfc656d6d57b77bd96657cda5e37488aae6df072fb3d1d64464e8184131ce5",
+          "bytes_after_apply": 332
+        },
+        {
+          "path": "configs/lego_grasp_dual_arm7_eval.yaml",
+          "change": "added",
+          "sha256_after_apply": "a908996a1e4ad999a4d4b2bcc4df49648d29f80fff9cbc420dc4b8d7ef0f17b7",
+          "bytes_after_apply": 1204
+        },
+        {
+          "path": "configs/lego_grasp_dual_arm7_train.yaml",
+          "change": "added",
+          "sha256_after_apply": "57433e650d63825562ff49de689168e333326ae4b1156293026f3c6b66f5373d",
+          "bytes_after_apply": 1777
+        },
+        {
+          "path": "configs/lego_grasp_dual_eval.yaml",
+          "change": "added",
+          "sha256_after_apply": "eab3bacdeff7f1880bf10065608ec02cdf55dfe1cdaf123f798ff26f33c4ef70",
+          "bytes_after_apply": 2141
+        },
+        {
+          "path": "configs/lego_grasp_dual_smoke.yaml",
+          "change": "added",
+          "sha256_after_apply": "e7e201b013151dbf197aaced6ca24982f7db1888e1e5be65bdcfeddd128cfc14",
+          "bytes_after_apply": 1340
+        },
+        {
+          "path": "configs/lego_grasp_dual_train.yaml",
+          "change": "added",
+          "sha256_after_apply": "2b6c33ab05d4625d47a36fa4e2349a4d56426b9318d65faa4a9d9690926b2fed",
+          "bytes_after_apply": 2766
+        },
+        {
+          "path": "configs/lego_grasp_smoke.yaml",
+          "change": "added",
+          "sha256_after_apply": "f9421400b982f0b046ccfe168902f5d1f4552a3475479fefeb6061f32362e033",
+          "bytes_after_apply": 474
+        },
+        {
+          "path": "configs/lego_grasp_train.yaml",
+          "change": "added",
+          "sha256_after_apply": "39f2ff6453689ebf94cbc9f3c794a0d6558bc928ed5dc31daa00404268be13f7",
+          "bytes_after_apply": 425
+        },
+        {
+          "path": "configs/rl_collection_earbuds.yaml",
+          "change": "added",
+          "sha256_after_apply": "3209d651c2d8aaf2a9a9b06b84cc60c6ff4d9596a0f045334ce05cc9fb14fa1f",
+          "bytes_after_apply": 636
+        },
+        {
+          "path": "configs/rl_collection_lego.yaml",
+          "change": "added",
+          "sha256_after_apply": "addf8be6c9f5d8f5f5708f16346d758aa1b3e4399393d3ea59ff42ba4a09f6c2",
+          "bytes_after_apply": 1186
+        },
+        {
+          "path": "configs/yam_pi0_bimanual.yaml",
+          "change": "modified",
+          "sha256_after_apply": "98657d12928cac5fe729ce5c81399cef3730c1a880e00292e7f2163754ce8c86",
+          "bytes_after_apply": 3425
+        },
+        {
+          "path": "configs/yam_subtask_rl_earbud_case.yaml",
+          "change": "added",
+          "sha256_after_apply": "b6663261abfc1d110dfa5dd1054f03eec0ea3caad93a2071af828ea88683606c",
+          "bytes_after_apply": 11196
+        },
+        {
+          "path": "configs/yam_subtask_rl_earbud_chain3.yaml",
+          "change": "added",
+          "sha256_after_apply": "9bfef1f57773db20e1878c5013db39a1258a83790d49118805087e9466169824",
+          "bytes_after_apply": 20718
+        },
+        {
+          "path": "configs/yam_subtask_rl_earbud_eval.yaml",
+          "change": "added",
+          "sha256_after_apply": "0ef66f4373452b10840f180ab07abc3adaa66e514a8c1f31a12d2e1b02b8e692",
+          "bytes_after_apply": 19439
+        },
+        {
+          "path": "configs/yam_subtask_rl_earbud_eval2.yaml",
+          "change": "added",
+          "sha256_after_apply": "0082bcb3b2331a7be973ffb313cbc9b2d9259a239a7f8ea16d778aeb3ba31393",
+          "bytes_after_apply": 19913
+        },
+        {
+          "path": "configs/yam_subtask_rl_earbud_insert.yaml",
+          "change": "added",
+          "sha256_after_apply": "bdded32c5ad9a37f85c8b4fae5459ce9f0b63eda13de5858ebd56c0e65c8caf4",
+          "bytes_after_apply": 17934
+        },
+        {
+          "path": "configs/yam_subtask_rl_earbud_insert2.yaml",
+          "change": "added",
+          "sha256_after_apply": "bc1e8be1e866824c388d992c0b73eb900321ff82c5639e8258a13087893bb45d",
+          "bytes_after_apply": 19278
+        },
+        {
+          "path": "configs/yam_subtask_rl_lego_dual.yaml",
+          "change": "added",
+          "sha256_after_apply": "c95961b02c7e350d9259533c7f2a9648c141fd60a99d3453ecfbaeca1aca9dc8",
+          "bytes_after_apply": 5249
+        },
+        {
+          "path": "configs/yam_subtask_rl_lego_eval.yaml",
+          "change": "added",
+          "sha256_after_apply": "308430a8fe349495f6ed6e3bd2ba2c4d914da5e26fba26bbb966eb7c518d5c3d",
+          "bytes_after_apply": 12761
+        },
+        {
+          "path": "configs/yam_subtask_rl_lego_grasp.yaml",
+          "change": "added",
+          "sha256_after_apply": "15256056870ea28ec6f01d6561878eb23497222b768837ce1bc1898dfd61bf00",
+          "bytes_after_apply": 11796
+        },
+        {
+          "path": "configs/yam_subtask_rl_lego_grasp_auto.yaml",
+          "change": "added",
+          "sha256_after_apply": "f9cca1031e0beda17c1a721dac7c0a7a9cfe77343ba4ff17f19de9211634b0db",
+          "bytes_after_apply": 17371
+        },
+        {
+          "path": "limb/agents/dagger/pedal_pause_agent.py",
+          "change": "modified",
+          "sha256_after_apply": "136da50f17def8fbc23a1371fcff00619d0b097c3f468cbb2ce27a1c5085fc0f",
+          "bytes_after_apply": 8972
+        },
+        {
+          "path": "limb/agents/policy_learning/policy_agent.py",
+          "change": "modified",
+          "sha256_after_apply": "5757fea498441b4534fe53869146308a40ca146794a956201af2247c2d7a656a",
+          "bytes_after_apply": 15150
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/arm_motion_selector.py",
+          "change": "added",
+          "sha256_after_apply": "c302c2f1afd3fb5f7807c6a078b55211eebfd694ac003f21ad7953eae2078ca8",
+          "bytes_after_apply": 7722
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/dual_arm_lego_agent.py",
+          "change": "added",
+          "sha256_after_apply": "cd426fb1081882157ee84601db3072f62a67880c890dde2f45f332b89bd6808d",
+          "bytes_after_apply": 47813
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/earbud_chain_agent.py",
+          "change": "added",
+          "sha256_after_apply": "a54c6dcda026a5d27353f00a0a1c981de8761bbffd9c7195872140b9376ec014",
+          "bytes_after_apply": 35652
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/mode_machine.py",
+          "change": "modified",
+          "sha256_after_apply": "66c177901c8c225e16b1d139d358a56b9aaf257d0685966a17a5b6a995735b66",
+          "bytes_after_apply": 7714
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/perception.py",
+          "change": "modified",
+          "sha256_after_apply": "6dc3781973efcd8daffcfd53394fc1e696588db16b997871ed967d05878b0b8f",
+          "bytes_after_apply": 118505
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/reset_control.py",
+          "change": "modified",
+          "sha256_after_apply": "4a1e8644279364e88bea6c7c5fc28c5be8995804b3228e54ee863eed945e6d51",
+          "bytes_after_apply": 14809
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/rl_policy_client.py",
+          "change": "modified",
+          "sha256_after_apply": "6fc0f1238b37b875548862b542ded830b32a797ec1a9687a2f2052e022301caa",
+          "bytes_after_apply": 11796
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/rollout_collector.py",
+          "change": "modified",
+          "sha256_after_apply": "0fdc23a741cb6abb3321267be6390381d36b57eccf23071498f71ae8a4dce992",
+          "bytes_after_apply": 15438
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/subtask_rl_agent.py",
+          "change": "modified",
+          "sha256_after_apply": "f8031fc6e05587ff4c7c15f795100875c76d33015f092eccb5d7a98c281191a2",
+          "bytes_after_apply": 182054
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_arm_motion_selector.py",
+          "change": "added",
+          "sha256_after_apply": "0296e647f40e01b7adf870a02f9c9cf598b3ab1e9e1e017212654937d288fc9b",
+          "bytes_after_apply": 12672
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_earbud_background_verification.py",
+          "change": "added",
+          "sha256_after_apply": "be538d8bd5a018a0d35670a93e220d67b731adfc7fe63eb0c526ccc35fa20f3d",
+          "bytes_after_apply": 14527
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_earbud_case_confirmation.py",
+          "change": "added",
+          "sha256_after_apply": "d8c47274ca50eaeca58c9be33dde26e83f3910d6b928e59abb7ba08e687e78e3",
+          "bytes_after_apply": 6919
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_earbud_case_offline.py",
+          "change": "added",
+          "sha256_after_apply": "0187e36deeb03415336c9bc62b59260f33a367df4ed04f1acd7c29c14ea95a89",
+          "bytes_after_apply": 23263
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_earbud_chain_agent.py",
+          "change": "added",
+          "sha256_after_apply": "31fcda0b7b82500ba9718265528dbd1db5ba519b8fbf0f31a85fa2069867c401",
+          "bytes_after_apply": 65690
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_earbud_insert_late_timeout.py",
+          "change": "added",
+          "sha256_after_apply": "eb97d81645d8e0621e85d954d7b7c726ed4a5bdab580350763b09a8643070b80",
+          "bytes_after_apply": 10184
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_earbud_offline.py",
+          "change": "added",
+          "sha256_after_apply": "4042065e79e06a610c3385450eb7cb1923843128b06da5a3ae649230fd7e1914",
+          "bytes_after_apply": 30717
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_earbud_responses_transport.py",
+          "change": "added",
+          "sha256_after_apply": "9ef9323627ab6699aeedd5e3795fd3c2d0f24b9fd47edec63fb7688f2602436e",
+          "bytes_after_apply": 9361
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_lego_bin_geometry.py",
+          "change": "added",
+          "sha256_after_apply": "b75c9c7c5fd59d528b14fa94381dad9e6751f415d2c4147760f4f69878e54748",
+          "bytes_after_apply": 5346
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_lego_bin_target_selector.py",
+          "change": "added",
+          "sha256_after_apply": "99b46212e7d2e8bab8d2bc721115ff6a9c56dfcd2599febfb442b112a5455d48",
+          "bytes_after_apply": 6102
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_lego_confirmed_reset.py",
+          "change": "added",
+          "sha256_after_apply": "10d84b5f7cef492758e50f06c9579b8c81147919b5f1c0a368b77eb3c360bb82",
+          "bytes_after_apply": 7050
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_lego_dual_agent.py",
+          "change": "added",
+          "sha256_after_apply": "522f9fc12265e91bb23c109be0e9850ee5976f34880031479126a6c59055a49f",
+          "bytes_after_apply": 81792
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_lego_frame_timing.py",
+          "change": "added",
+          "sha256_after_apply": "4f15bedbe896b826039d632193d8057e5a3652f7684775598b96d80e86f7de22",
+          "bytes_after_apply": 5817
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_lego_grasp_edges.py",
+          "change": "added",
+          "sha256_after_apply": "0616ef3e39b7552de0ce062127c33661a8a1b0d158e2b1f9d7127521d0fa98fd",
+          "bytes_after_apply": 9715
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_lego_gripper_contract.py",
+          "change": "added",
+          "sha256_after_apply": "a46d1a8dd40309cea52529dcb35cbbd45149f0d63b9b77afe44873ac61339b44",
+          "bytes_after_apply": 5045
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_lego_human_rewards.py",
+          "change": "added",
+          "sha256_after_apply": "ba468a85293d8288374e24cd7aa755ea55cea2dd03c763a3d7957f5c33b9bd34",
+          "bytes_after_apply": 13839
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_lego_left_feature_transport.py",
+          "change": "added",
+          "sha256_after_apply": "f709b5e4e971679933fb88f74cd717154271f411f458a972ff8b3765178e3643",
+          "bytes_after_apply": 9438
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_lego_manual_tui.py",
+          "change": "added",
+          "sha256_after_apply": "196e8a271006a12e6174c99807a024b57acb2db30cd480d61364a1b05fa801b3",
+          "bytes_after_apply": 13774
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_lego_offline.py",
+          "change": "added",
+          "sha256_after_apply": "942ddf1e81ef84d3d364892037c965bf124b143f5081405ab55657e6a78e9001",
+          "bytes_after_apply": 39741
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_lego_partial_reopen_config.py",
+          "change": "added",
+          "sha256_after_apply": "73b10cf86eb66673dd35267c200079f5f6542eb6094c16629dc3a0594aac4ec4",
+          "bytes_after_apply": 15070
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_lego_reset_sides.py",
+          "change": "added",
+          "sha256_after_apply": "7cf18f8b5556a1186fc6096ad987c843d060b539d57253599c3be10ec4ca9d31",
+          "bytes_after_apply": 11735
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_lego_reset_workspace.py",
+          "change": "added",
+          "sha256_after_apply": "af4c78df24f13ef3a335fe7cd1c191bd4ea3330782e2d9e6facc977ec9e7ad5f",
+          "bytes_after_apply": 12054
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_lego_side_wire.py",
+          "change": "added",
+          "sha256_after_apply": "aabe77e56e32d26bdb28089f574651c875db0333bf593d394392b7de41b9b9a4",
+          "bytes_after_apply": 9766
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_lego_stable_hold.py",
+          "change": "added",
+          "sha256_after_apply": "c7226beb85432d16ca604df2ffa4d5da99e02d2f1eed483f2d13cd59452c55b9",
+          "bytes_after_apply": 7049
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_lego_transitions.py",
+          "change": "added",
+          "sha256_after_apply": "19760914ef3bde267c5b24c3640d450ea8eda05787807470d1c0482377e54184",
+          "bytes_after_apply": 28442
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/test_reset_control_sides.py",
+          "change": "added",
+          "sha256_after_apply": "6a5ded24bc8ea287bb0279b07d19cb0a886e1ce52af7b52b5e0337984886e22e",
+          "bytes_after_apply": 7160
+        },
+        {
+          "path": "limb/agents/policy_learning/subtask/vials_artifacts.py",
+          "change": "modified",
+          "sha256_after_apply": "fe8583c6cfd7a4a501e15e1a21369308b0f1f345a6bae9399dded0b7fab85b2e",
+          "bytes_after_apply": 13178
+        },
+        {
+          "path": "limb/envs/earbud_chain_reporting.py",
+          "change": "added",
+          "sha256_after_apply": "a035be9acc4af59b37d6b6a50d46ce499f6d52457c9ca104279ae7e83730ddbd",
+          "bytes_after_apply": 5671
+        },
+        {
+          "path": "limb/envs/launch.py",
+          "change": "modified",
+          "sha256_after_apply": "51c394e495adabfc83bad99b94b37f5ee05f36dbd7b94814139c88e0164661f0",
+          "bytes_after_apply": 54638
+        },
+        {
+          "path": "limb/envs/test_earbud_chain_reporting.py",
+          "change": "added",
+          "sha256_after_apply": "961585bc4d248296a0102569cf15a11b1c509be9a3670332c22c018c0b936235",
+          "bytes_after_apply": 14479
+        },
+        {
+          "path": "limb/envs/test_subrl_image_preprocess.py",
+          "change": "added",
+          "sha256_after_apply": "2d92557c199878f0b92449d059a8dc48e38becca71d7d6848d47dba00751a0bb",
+          "bytes_after_apply": 4843
+        },
+        {
+          "path": "limb/recording/dagger_session.py",
+          "change": "modified",
+          "sha256_after_apply": "8ba1d44df1cd5799ba48d708a264c14277a0df81d4d95f4bdd4f55760515379d",
+          "bytes_after_apply": 20504
+        },
+        {
+          "path": "limb/recording/session.py",
+          "change": "modified",
+          "sha256_after_apply": "b897270fd09c696f87ee37b9c2f80ae45e569076866b71410335884e92fe55b4",
+          "bytes_after_apply": 13554
+        },
+        {
+          "path": "limb/tui.py",
+          "change": "modified",
+          "sha256_after_apply": "2f834342e99ffca785656074b9d0cbef78cf39100fb3b0d801612f9c3dd76f2f",
+          "bytes_after_apply": 15325
+        }
+      ],
+      "excluded_changed_paths": [
+        "configs/collection_eval.yaml",
+        "configs/collection_pedal.yaml",
+        "configs/yam_gello_bimanual.yaml",
+        "configs/yam_gello_network_bimanual.yaml",
+        "configs/yam_pi0_left_arm.yaml",
+        "configs/yam_policy_bimanual.yaml",
+        "configs/yam_subtask_rl_eval.yaml",
+        "configs/yam_subtask_rl_grasp.yaml",
+        "configs/yam_subtask_rl_grasp_auto.yaml",
+        "configs/yam_subtask_rl_insert_full.yaml",
+        "configs/yam_subtask_rl_insert_right.yaml",
+        "configs/yam_xvla_bimanual.yaml",
+        "dependencies/i2rt",
+        "docs/teleop.md",
+        "docs/yam_abc_platform.md",
+        "human",
+        "limb/agents/teleoperation/yam_gello_agent.py",
+        "limb/devices/dynamixel_reader.py",
+        "limb/devices/joycon_gripper_reader.py",
+        "reset",
+        "rl",
+        "robot_configs/yam/left.yaml",
+        "robot_configs/yam/right.yaml",
+        "scripts/diagnostics/calibrate_gello.py",
+        "scripts/diagnostics/preview_gello.py",
+        "scripts/diagnostics/scan_gello_bus.py",
+        "scripts/diagnostics/set_gello_baudrate.py",
+        "vla",
+        "wandb/debug-internal.log",
+        "wandb/debug.log",
+        "wandb/latest-run",
+        "wandb/run-20260818_161951-8gb2swtf/files/output.log",
+        "wandb/run-20260818_161951-8gb2swtf/files/requirements.txt",
+        "wandb/run-20260818_161951-8gb2swtf/files/wandb-metadata.json",
+        "wandb/run-20260818_161951-8gb2swtf/run-8gb2swtf.wandb"
+      ],
+      "retained_license_provenance": [
+        {
+          "path": "licenses/limb-openpi-client-NOTICE.md",
+          "source_path": "limb/vendor/openpi_client/NOTICE.md",
+          "source_url": "https://github.com/Destiny000621/limb-yam/blob/66f00750cfd254a9d7cc5558231fc5b2e44a1e8d/limb/vendor/openpi_client/NOTICE.md",
+          "sha256": "736e47847fcd962a03ac17f2b942d10a89c7c456f119b081f032782ad39276eb"
+        }
+      ],
+      "verification": {
+        "exact_base_archive_git_apply_check": "passed (re-run 2026-11-30 on the sanitized patch against the pinned base)",
+        "applied_source_bytes_match_working_tree": "not applicable after public-release sanitization: personal paths in added lines were replaced by placeholders such as /path/to/PARTS, and the five vials-task config edits were removed; sha256_after_apply values were recomputed from the sanitized patch",
+        "source_worktree_and_index_unchanged": "passed",
+        "runtime_or_hardware_tests": "not run by integration export"
+      }
+    },
+    {
+      "name": "openpi",
+      "base_commit": "dddce9db5060a5d1800ce916a6e6f013325e47db",
+      "local_source_head": "dddce9db5060a5d1800ce916a6e6f013325e47db",
+      "published_branch": "dsrl_yam",
+      "source_repository": "https://github.com/Destiny000621/openpi",
+      "upstream_repository": "https://github.com/Avant-US/openpi",
+      "base_availability": "Verified with git ls-remote: refs/heads/dsrl_yam resolves to the pinned patch base.",
+      "license": {
+        "repository_license": "Apache-2.0",
+        "retained_notices": [
+          "licenses/openpi-LICENSE",
+          "licenses/openpi-LICENSE_GEMMA.txt"
+        ],
+        "note": "Gemma has separate model terms. No model weights are included in these patches."
+      },
+      "patch": "openpi-parts.patch",
+      "patch_sha256": "6aa4b8fb871b549c064b45085c22aaf4d4d76ff2086b62676d2dd03cdc866ade",
+      "patch_bytes": 63496,
+      "tracked_modified_files": 4,
+      "new_source_files": 9,
+      "files": [
+        {
+          "path": "scripts/extract_prefix_tokens.py",
+          "change": "added",
+          "sha256_after_apply": "662e977e8c998d87679068b03366064067b2b068c259e6ac5d65da050f646c6e",
+          "bytes_after_apply": 5350
+        },
+        {
+          "path": "scripts/extract_prefix_tokens_v2.py",
+          "change": "added",
+          "sha256_after_apply": "779735fa5884141aa9a446516cd6d0d93bc0451c38fe36497e09246159d1f654",
+          "bytes_after_apply": 6263
+        },
+        {
+          "path": "scripts/serve_policy.py",
+          "change": "modified",
+          "sha256_after_apply": "36817af6e9eff0f326dc4fcb033858080a19aabbfcdbdf4ad9d98dc10268bdc6",
+          "bytes_after_apply": 4091
+        },
+        {
+          "path": "scripts/serve_policy_metadata_test.py",
+          "change": "added",
+          "sha256_after_apply": "5556b91f17602e85715a98430ee7cf1585a16fdcee5c9980ab76a12997ee2fb3",
+          "bytes_after_apply": 961
+        },
+        {
+          "path": "scripts/train_rl_token.py",
+          "change": "added",
+          "sha256_after_apply": "0c2d17530cb526012394e9bf3727ff293aff98528edfcb12489fb1575a0ecb0f",
+          "bytes_after_apply": 4871
+        },
+        {
+          "path": "src/openpi/models/lego_features.py",
+          "change": "added",
+          "sha256_after_apply": "a8f08f4937e53d48389905440b7d843b62d70a89f6048b94e94cb3b0b53a0592",
+          "bytes_after_apply": 2870
+        },
+        {
+          "path": "src/openpi/models/lego_features_test.py",
+          "change": "added",
+          "sha256_after_apply": "0dd3881c7d5ba862440d58e79bea99d3b26fc3db4c9619c6567b95861949175e",
+          "bytes_after_apply": 5512
+        },
+        {
+          "path": "src/openpi/models/pi0.py",
+          "change": "modified",
+          "sha256_after_apply": "4aed61227ea1fef6e3f9075f1dddac80989b632352e032d6cfabdf759a9719b5",
+          "bytes_after_apply": 17685
+        },
+        {
+          "path": "src/openpi/models/rl_token.py",
+          "change": "added",
+          "sha256_after_apply": "2d9f0a93b7441b94dfb66afd1ff571c8a4fa7dd30ea4a3773bf9318f09c14880",
+          "bytes_after_apply": 8312
+        },
+        {
+          "path": "src/openpi/policies/earbud_metadata_policy_test.py",
+          "change": "added",
+          "sha256_after_apply": "2f6526f2bdc00cfc814e0396dcb3387d04a59ec4330ab9ad4aa13a70445b2a40",
+          "bytes_after_apply": 1572
+        },
+        {
+          "path": "src/openpi/policies/lego_features_policy_test.py",
+          "change": "added",
+          "sha256_after_apply": "61761b3a13085ae9d932cdeeeb06ab3e89e8c37d402b764b7ce7a35f1afb1737",
+          "bytes_after_apply": 4255
+        },
+        {
+          "path": "src/openpi/policies/policy.py",
+          "change": "modified",
+          "sha256_after_apply": "770ab0998315960dd87b5d6b45cb9e63f308f3c5ae6e3448a700b59a97d6b97c",
+          "bytes_after_apply": 13559
+        },
+        {
+          "path": "src/openpi/training/config.py",
+          "change": "modified",
+          "sha256_after_apply": "29c14138e361d7d356170e598dcb4dc55c2cad6699fdb8cade54fe11cb886da0",
+          "bytes_after_apply": 63885
+        }
+      ],
+      "excluded_changed_paths": [
+        "logs/limb_20260731_224032_pid3689076.stacks.txt"
+      ],
+      "retained_license_provenance": [
+        {
+          "path": "licenses/openpi-LICENSE",
+          "source_path": "LICENSE",
+          "source_url": "https://github.com/Destiny000621/openpi/blob/dddce9db5060a5d1800ce916a6e6f013325e47db/LICENSE",
+          "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1"
+        },
+        {
+          "path": "licenses/openpi-LICENSE_GEMMA.txt",
+          "source_path": "LICENSE_GEMMA.txt",
+          "source_url": "https://github.com/Destiny000621/openpi/blob/dddce9db5060a5d1800ce916a6e6f013325e47db/LICENSE_GEMMA.txt",
+          "sha256": "3e2c24001f9ef57bf7ec959a3658fbb49cdad113cdf394c264da9d16f9bdd132"
+        }
+      ],
+      "verification": {
+        "exact_base_archive_git_apply_check": "passed",
+        "applied_source_bytes_match_working_tree": "passed",
+        "source_worktree_and_index_unchanged": "passed",
+        "runtime_or_hardware_tests": "not run by integration export"
+      }
+    }
+  ],
+  "release_note": "Public release (PARTS_release, 2026-11-30): limb patch sanitized for publication; openpi patch unchanged."
+}

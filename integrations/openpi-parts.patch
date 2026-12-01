@@ -1,0 +1,1395 @@
+diff --git a/scripts/serve_policy.py b/scripts/serve_policy.py
+index 30f121a60ba6af3d21c287e5c5582da54072ea62..62e60568c4fd7db68a0496cb88824749d5f154a0 100644
+--- a/scripts/serve_policy.py
++++ b/scripts/serve_policy.py
+@@ -96,9 +96,16 @@ def create_policy(args: Args) -> _policy.Policy:
+             return create_default_policy(args.env, default_prompt=args.default_prompt)
+ 
+ 
++def build_server_metadata(args: Args, policy_metadata: dict) -> dict:
++    """Advertise the loaded base-policy identity without changing inference."""
++    checkpoint = args.policy if isinstance(args.policy, Checkpoint) else DEFAULT_CHECKPOINT[args.env]
++    return dict(policy_metadata, policy_config=checkpoint.config,
++                policy_checkpoint=str(checkpoint.dir))
++
++
+ def main(args: Args) -> None:
+     policy = create_policy(args)
+-    policy_metadata = policy.metadata
++    policy_metadata = build_server_metadata(args, policy.metadata)
+ 
+     # Record the policy's behavior.
+     if args.record:
+diff --git a/src/openpi/models/pi0.py b/src/openpi/models/pi0.py
+index 577105e3b6ba0b7bdbf917cea5dca47dd9494f38..fbda5ce88cd20f72f762660c8401213a8d110bf2 100644
+--- a/src/openpi/models/pi0.py
++++ b/src/openpi/models/pi0.py
+@@ -106,13 +106,21 @@ class Pi0(_model.BaseModel):
+     def embed_prefix(
+         self, obs: _model.Observation
+     ) -> tuple[at.Float[at.Array, "b s emb"], at.Bool[at.Array, "b s"], at.Bool[at.Array, " s"]]:
++        tokens, input_mask, ar_mask, _ = self._embed_prefix_with_image_spans(obs)
++        return tokens, input_mask, ar_mask
++
++    def _embed_prefix_with_image_spans(self, obs: _model.Observation):
++        """Record named spans in the same loop that creates the image tokens."""
+         input_mask = []
+         ar_mask = []
+         tokens = []
++        image_spans = []
++        image_offset = 0
+         # embed images
+         for name in obs.images:
+             image_tokens, _ = self.PaliGemma.img(obs.images[name], train=False)
+-
++            image_spans.append((name, image_offset, image_offset + image_tokens.shape[1]))
++            image_offset += image_tokens.shape[1]
+             tokens.append(image_tokens)
+             input_mask.append(
+                 einops.repeat(
+@@ -134,7 +142,7 @@ class Pi0(_model.BaseModel):
+         tokens = jnp.concatenate(tokens, axis=1)
+         input_mask = jnp.concatenate(input_mask, axis=1)
+         ar_mask = jnp.array(ar_mask)
+-        return tokens, input_mask, ar_mask
++        return tokens, input_mask, ar_mask, tuple(image_spans)
+ 
+     def extract_prefix_embeddings(
+         self, rng: at.KeyArrayLike, observation: _model.Observation, *,
+@@ -159,6 +167,13 @@ class Pi0(_model.BaseModel):
+             prefix_mask = prefix_mask[:, :num_image_tokens]
+         return prefix_out, prefix_mask
+ 
++    def extract_image_tokens(self, rng: at.KeyArrayLike, observation: _model.Observation):
++        """Jit-friendly UNPOOLED post-transformer image-token embeddings —
++        the input of the learned RL-token encoder (RLT §IV-A, 2026-08-16):
++        (tokens [b, s, emb], mask [b, s]). Same prefix forward as
++        extract_image_embedding, minus the mean-pool."""
++        return self.extract_prefix_embeddings(rng, observation, image_only=True)
++
+     def extract_image_embedding(self, rng: at.KeyArrayLike, observation: _model.Observation):
+         """Jit-friendly z_rl: masked MEAN-POOLED image-token embeddings, [b, emb].
+         No python-bool kwargs and pooling inside jit, so `nnx_utils.module_jit` compiles
+@@ -169,6 +184,23 @@ class Pi0(_model.BaseModel):
+         pooled = (embs * m).sum(axis=1) / jnp.maximum(m.sum(axis=1), 1.0)
+         return pooled.astype(jnp.float32)
+ 
++    def extract_lego_image_embeddings(self, rng: at.KeyArrayLike, observation: _model.Observation):
++        """Both LEGO readouts from one frozen feature-prefix forward.
++
++        Action sampling keeps its original inputs and implementation. Relative
++        to the existing SUBRL_RETURN_EMBED path, the extra left readout adds
++        pooling only; it does not repeat vision encoding or the prefix LLM.
++        """
++        from openpi.models.lego_features import pool_lego_image_features
++
++        observation = _model.preprocess_observation(None, observation, train=False)
++        tokens, mask, ar_mask, spans = self._embed_prefix_with_image_spans(observation)
++        attention_mask = make_attn_mask(mask, ar_mask)
++        positions = jnp.cumsum(mask, axis=1) - 1
++        (embeddings, _), _ = self.PaliGemma.llm([tokens, None], mask=attention_mask, positions=positions)
++        image_count = spans[-1][2] if spans else 0
++        return pool_lego_image_features(embeddings[:, :image_count], mask[:, :image_count], spans)
++
+     def extract_prefix_last_rep(self, rng: at.KeyArrayLike, observation: _model.Observation):
+         """DSRL official state feature: hidden state of the LAST prefix slot, [b, emb].
+ 
+diff --git a/src/openpi/policies/policy.py b/src/openpi/policies/policy.py
+index cb08050e4bcdb97b132f6615f3b3f589d58c67c6..77801238f77faf04cc075d8deb752120077fdd73 100644
+--- a/src/openpi/policies/policy.py
++++ b/src/openpi/policies/policy.py
+@@ -1,4 +1,5 @@
+ from collections.abc import Sequence
++import hashlib
+ import logging
+ import os
+ import pathlib
+@@ -55,6 +56,17 @@ class Policy(BasePolicy):
+         self._metadata = metadata or {}
+         self._is_pytorch_model = is_pytorch
+         self._pytorch_device = pytorch_device
++        self._return_left_embed = os.environ.get("SUBRL_LEGO_LEFT_EMBED") == "1"
++        if self._return_left_embed:
++            if os.environ.get("SUBRL_RETURN_EMBED") != "1":
++                raise ValueError("SUBRL_LEGO_LEFT_EMBED=1 requires SUBRL_RETURN_EMBED=1")
++            if os.environ.get("SUBRL_RLTOKEN"):
++                raise ValueError("SUBRL_LEGO_LEFT_EMBED cannot be combined with SUBRL_RLTOKEN")
++            if (is_pytorch or not hasattr(model, "extract_lego_image_embeddings")
++                    or not hasattr(model, "extract_image_embedding")):
++                raise ValueError("SUBRL_LEGO_LEFT_EMBED requires the JAX LEGO feature extractor")
++            from openpi.models.lego_features import LEGO_LEFT_FEATURE_CONTRACT
++            self._metadata = dict(self._metadata, image_embedding_left_contract=LEGO_LEFT_FEATURE_CONTRACT)
+ 
+         if self._is_pytorch_model:
+             self._model = self._model.to(pytorch_device)
+@@ -72,7 +84,45 @@ class Policy(BasePolicy):
+             if self._return_embed:
+                 # JIT the embedding extraction like sample_actions — the eager version
+                 # ran a full un-jitted prefix forward per infer and stalled the robot.
+-                self._extract_embed = nnx_utils.module_jit(model.extract_image_embedding)
++                self._extract_embed = nnx_utils.module_jit(
++                    model.extract_lego_image_embeddings if self._return_left_embed else model.extract_image_embedding)
++                # LEARNED RL-token encoder (RLT §IV-A, user 2026-08-16): serve
++                # with SUBRL_RLTOKEN=<npz from scripts/train_rl_token.py> to
++                # replace the mean-pool with the reconstruction-bottleneck
++                # readout. Same 2048-d output -> zero downstream changes.
++                # NOTE: changing the encoder changes z_rl SEMANTICS — never mix
++                # with a replay collected under the mean-pool (new run lineage).
++                rltok = os.environ.get("SUBRL_RLTOKEN")
++                if rltok and hasattr(model, "extract_image_tokens"):
++                    from openpi.models import rl_token as _rl_token
++                    try:
++                        _params = _rl_token.load_npz(rltok)
++                    except Exception as e:
++                        # FAIL HARD, never fall back silently: a mean-pool z_rl
++                        # served into an RL-token lineage's replay corrupts it.
++                        raise RuntimeError(
++                            f"SUBRL_RLTOKEN={rltok} could not be loaded ({e}) — "
++                            "train it first (openpi/scripts/train_rl_token.py) or "
++                            "unset SUBRL_RLTOKEN to serve the mean-pool z_rl "
++                            "(v1/v2 lineages only)") from e
++                    _tok_jit = nnx_utils.module_jit(model.extract_image_tokens)
++                    _enc_jit = jax.jit(lambda t, m: _rl_token.encode(_params, t, m))
++
++                    def _learned_embed(rng_, obs_):
++                        t, m = _tok_jit(rng_, obs_)
++                        return _enc_jit(t, m)
++
++                    self._extract_embed = _learned_embed
++                    # Read-only handshake provenance lets the earbud preflight
++                    # distinguish this encoder from the same-shaped LEGO feature.
++                    token_path = pathlib.Path(rltok).expanduser().resolve()
++                    self._metadata = dict(
++                        self._metadata,
++                        image_embedding_contract="rl_token",
++                        rl_token_path=str(token_path),
++                        rl_token_sha256=hashlib.sha256(token_path.read_bytes()).hexdigest(),
++                    )
++                    logging.info("SubRL z_rl = LEARNED RL-token encoder (%s)", rltok)
+             self._rng = rng or jax.random.key(0)
+ 
+     @override
+@@ -113,12 +163,40 @@ class Policy(BasePolicy):
+         outputs = self._output_transform(outputs)
+         if not self._is_pytorch_model and getattr(self, "_return_embed", False):
+             # jitted pooled image-token embedding -> [emb] (RLT z_rl); first call compiles
+-            outputs["image_embedding"] = np.asarray(self._extract_embed(self._rng, observation)[0], np.float32)
++            features = self._extract_embed(self._rng, observation)
++            if self._return_left_embed:
++                from openpi.models.lego_features import FEATURE_DIM, LEGO_LEFT_FEATURE_CONTRACT
++
++                shared, left, valid = features
++                outputs["image_embedding"] = np.asarray(shared[0], np.float32)
++                left = np.asarray(left[0], np.float32)
++                valid = bool(np.asarray(valid)[0]) and left.shape == (FEATURE_DIM,) and np.all(np.isfinite(left))
++                outputs["image_embedding_left"] = left if valid else None
++                outputs["image_embedding_left_contract"] = LEGO_LEFT_FEATURE_CONTRACT
++                outputs["image_embedding_left_valid"] = bool(valid)
++            else:
++                outputs["image_embedding"] = np.asarray(features[0], np.float32)
+         outputs["policy_timing"] = {
+             "infer_ms": model_time * 1000,
+         }
+         return outputs
+ 
++    def extract_tokens(self, obs: dict) -> tuple[np.ndarray, np.ndarray]:
++        """OFFLINE RL-token training data (scripts/extract_prefix_tokens.py):
++        UNPOOLED image-token embeddings for one raw obs dict — (tokens
++        [s, emb] float16, mask [s] bool). Not used at serve time."""
++        if self._is_pytorch_model:
++            raise NotImplementedError("extract_tokens is only implemented for JAX models")
++        inputs = jax.tree.map(lambda x: x, obs)
++        inputs = self._input_transform(inputs)
++        inputs = jax.tree.map(lambda x: jnp.asarray(x)[np.newaxis, ...], inputs)
++        observation = _model.Observation.from_dict(inputs)
++        if not hasattr(self, "_extract_tokens_jit"):
++            self._extract_tokens_jit = nnx_utils.module_jit(self._model.extract_image_tokens)
++        self._rng, r = jax.random.split(self._rng)
++        t, m = self._extract_tokens_jit(r, observation)
++        return np.asarray(t[0], np.float16), np.asarray(m[0], bool)
++
+     def get_prefix_rep(self, obs: dict) -> dict:
+         """DSRL server method: pooled image-token embedding (z_rl) for the SAC state.
+ 
+diff --git a/src/openpi/training/config.py b/src/openpi/training/config.py
+index e46527a41483ab506ab1638055e1b75c662fde01..b05bd991df34f77f4b8369db83aaaed3f7408b1b 100644
+--- a/src/openpi/training/config.py
++++ b/src/openpi/training/config.py
+@@ -1095,6 +1095,48 @@ _CONFIGS = [
+         checkpoint_base_dir="/mnt/localssd/Sichang/openpi-checkpoints",
+         assets_base_dir="/mnt/localssd/Sichang/openpi-assets",
+     ),
++    # add vial correction data
++    TrainConfig(
++        name="pi05_yam_vial_30fps_aug_correction",
++        model=pi0_config.Pi0Config(pi05=True),
++        data=LeRobotAlohaDataConfig(
++            repo_id="local/vial_correction_v21",
++            assets=AssetsConfig(
++                assets_dir="gs://openpi-assets/checkpoints/pi05_base/assets",
++                asset_id="trossen",
++            ),
++            adapt_to_pi=False,
++            default_prompt="pick up all vials and place them in the stand",
++            repack_transforms=_transforms.Group(
++                inputs=[
++                    _transforms.RepackTransform(
++                        {
++                            "images": {
++                                "cam_high": "observation.images.head_camera",
++                                "cam_left_wrist": "observation.images.left_wrist_camera",
++                                "cam_right_wrist": "observation.images.right_wrist_camera",
++                            },
++                            "state": "observation.state",
++                            "actions": "action",
++                        }
++                    )
++                ]
++            ),
++        ),
++        # Warm-start from the vial-aug checkpoint (step 10000) instead of pi05_base.
++        # CheckpointWeightLoader takes the `params/` dir of a trained checkpoint;
++        # it loads model weights only (optimizer state + step counter reset), so
++        # this is a fresh 3k-step fine-tune on top of those weights.
++        weight_loader=weight_loaders.CheckpointWeightLoader(
++            "/mnt/localssd/Sichang/openpi-checkpoints/pi05_yam_vial_4_30fps_aug/v1/10000/params"
++        ),
++        num_train_steps=3_000,
++        batch_size=64,
++        fsdp_devices=4,
++        num_workers=4,
++        checkpoint_base_dir="/mnt/localssd/Sichang/openpi-checkpoints",
++        assets_base_dir="/mnt/localssd/Sichang/openpi-assets",
++    ),
+     # SubRL: the pi0.5-SFT config the yam-vial-aug-pi05-v1-10k checkpoint was trained
+     # with (user-provided). Registered here so `serve_policy policy:checkpoint
+     # --policy.config pi05_yam_vial_4_30fps_aug` resolves the transforms/norm-stats.
+@@ -1220,6 +1262,126 @@ _CONFIGS = [
+         # checkpoint_base_dir / assets_base_dir default to ./checkpoints and ./assets.
+         # Override to point at the training rig's fast scratch disk if needed.
+     ),
++    # ABC-130k (XDOF) single-task YAM configs. MCAP episodes converted to v2.1 by
++    # scripts/convert_abc_mcap_to_lerobot_v21.py (yam_finetune.md §"Fine-tuning
++    # from ABC-130k"). Same YAM platform as the vial configs — 14-D joints+grippers,
++    # adapt_to_pi=False, trossen assets — 500 train episodes per task, 30 Hz.
++    # Checkpoints at 5k/10k/14999 (save_interval=5k); val-split selection via
++    # scripts/eval_open_loop.py picked 14999 for both tasks.
++    #
++    TrainConfig(
++        name="pi05_yam_abc_earbuds",
++        model=pi0_config.Pi0Config(pi05=True),
++        data=LeRobotAlohaDataConfig(
++            repo_id="local/abc_earbuds_v21",
++            assets=AssetsConfig(
++                assets_dir="gs://openpi-assets/checkpoints/pi05_base/assets",
++                asset_id="trossen",
++            ),
++            adapt_to_pi=False,
++            default_prompt="insert the wireless bluetooth earbuds into the charging case",
++            repack_transforms=_transforms.Group(
++                inputs=[
++                    _transforms.RepackTransform(
++                        {
++                            "images": {
++                                "cam_high": "observation.images.head_camera",
++                                "cam_left_wrist": "observation.images.left_wrist_camera",
++                                "cam_right_wrist": "observation.images.right_wrist_camera",
++                            },
++                            "state": "observation.state",
++                            "actions": "action",
++                        }
++                    )
++                ]
++            ),
++        ),
++        weight_loader=weight_loaders.CheckpointWeightLoader("gs://openpi-assets/checkpoints/pi05_base/params"),
++        num_train_steps=15_000,
++        save_interval=5_000,
++        keep_period=5_000,
++        batch_size=64,
++        fsdp_devices=8,
++        num_workers=8,
++        checkpoint_base_dir="/mnt/localssd/Sichang/openpi-checkpoints",
++        assets_base_dir="/mnt/localssd/Sichang/openpi-assets",
++    ),
++    TrainConfig(
++        name="pi05_yam_abc_fold_box",
++        model=pi0_config.Pi0Config(pi05=True),
++        data=LeRobotAlohaDataConfig(
++            repo_id="local/abc_fold_box_v21",
++            assets=AssetsConfig(
++                assets_dir="gs://openpi-assets/checkpoints/pi05_base/assets",
++                asset_id="trossen",
++            ),
++            adapt_to_pi=False,
++            default_prompt="fold the paper box",
++            repack_transforms=_transforms.Group(
++                inputs=[
++                    _transforms.RepackTransform(
++                        {
++                            "images": {
++                                "cam_high": "observation.images.head_camera",
++                                "cam_left_wrist": "observation.images.left_wrist_camera",
++                                "cam_right_wrist": "observation.images.right_wrist_camera",
++                            },
++                            "state": "observation.state",
++                            "actions": "action",
++                        }
++                    )
++                ]
++            ),
++        ),
++        weight_loader=weight_loaders.CheckpointWeightLoader("gs://openpi-assets/checkpoints/pi05_base/params"),
++        num_train_steps=15_000,
++        save_interval=5_000,
++        keep_period=5_000,
++        batch_size=64,
++        fsdp_devices=8,
++        num_workers=8,
++        checkpoint_base_dir="/mnt/localssd/Sichang/openpi-checkpoints",
++        assets_base_dir="/mnt/localssd/Sichang/openpi-assets",
++    ),
++    # ABC-130k sort_the_legos_into_containers_by_color: first 500 of 4458 MCAP
++    # episodes (sorted by uuid) converted the same way as pi05_yam_abc_earbuds.
++    TrainConfig(
++        name="pi05_yam_abc_sort_legos",
++        model=pi0_config.Pi0Config(pi05=True),
++        data=LeRobotAlohaDataConfig(
++            repo_id="local/abc_sort_legos_v21",
++            assets=AssetsConfig(
++                assets_dir="gs://openpi-assets/checkpoints/pi05_base/assets",
++                asset_id="trossen",
++            ),
++            adapt_to_pi=False,
++            default_prompt="sort the legos into containers by color",
++            repack_transforms=_transforms.Group(
++                inputs=[
++                    _transforms.RepackTransform(
++                        {
++                            "images": {
++                                "cam_high": "observation.images.head_camera",
++                                "cam_left_wrist": "observation.images.left_wrist_camera",
++                                "cam_right_wrist": "observation.images.right_wrist_camera",
++                            },
++                            "state": "observation.state",
++                            "actions": "action",
++                        }
++                    )
++                ]
++            ),
++        ),
++        weight_loader=weight_loaders.CheckpointWeightLoader("gs://openpi-assets/checkpoints/pi05_base/params"),
++        num_train_steps=15_000,
++        save_interval=5_000,
++        keep_period=5_000,
++        batch_size=128,
++        fsdp_devices=4,
++        num_workers=32,
++        checkpoint_base_dir="/mnt/localssd/Sichang/openpi-checkpoints",
++        assets_base_dir="/mnt/localssd/Sichang/openpi-assets",
++    ),
+ ]
+ 
+ if len({config.name for config in _CONFIGS}) != len(_CONFIGS):
+diff --git a/scripts/extract_prefix_tokens.py b/scripts/extract_prefix_tokens.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..721c63bad9fa3129f085294891417e84f9d556ae
+--- /dev/null
++++ b/scripts/extract_prefix_tokens.py
+@@ -0,0 +1,142 @@
++"""Extract pi0.5 UNPOOLED image-token embeddings for RL-token training
++(RLT §IV-A; user 2026-08-16). Dataset = the 5 FIRST-earbud teleop demos (0014/0016 are second-earbud
++sub-task demos — excluded; user 2026-08-16)
++(recordings/airpods_subtask, 60 Hz mp4s, subsampled) + the 29 human-verified
++success episodes (v2_seed_episodes.json; collector frames every 6 ticks).
++
++RUN WITH THE SERVE STOPPED — this loads the full pi0.5 checkpoint on the
++5090 (the running serve already holds 17 GB; there is no room for two).
++~10-20 min for ~1.5k frames, then restart the serve.
++
++  cd ~/Desktop/research/limb/openpi
++  .venv/bin/python scripts/extract_prefix_tokens.py \
++      --ckpt ~/.cache/openpi/hf/pi05_yam_earbuds_teleop_15k
++
++Output: shards under ~/subrl_runs/rl_token_data/tokens_*.npz
++        {tokens float16 [n, S, 2048], mask bool [n, S]}.
++"""
++from __future__ import annotations
++
++import dataclasses
++import json
++import pathlib
++
++import cv2
++import numpy as np
++import tyro
++
++DEMOS = pathlib.Path.home() / "Desktop/research/limb/recordings/airpods_subtask"
++SEED_LIST = pathlib.Path.home() / "Desktop/research/SubRL-VLA/data/earbud_fail_corpus/v2_seed_episodes.json"
++SESSIONS = pathlib.Path.home() / "Desktop/research/limb/recordings/subtask_rl_earbud_insert"
++OUT = pathlib.Path.home() / "subrl_runs/rl_token_data"
++PROMPT = "insert the wireless bluetooth earbuds into the charging case"
++CAMS = ("head_camera", "left_wrist_camera", "right_wrist_camera")
++KEYMAP = {"head_camera": "cam_high", "left_wrist_camera": "cam_left_wrist",
++          "right_wrist_camera": "cam_right_wrist"}
++
++
++@dataclasses.dataclass
++class Args:
++    ckpt: str = str(pathlib.Path.home() / ".cache/openpi/hf/pi05_yam_earbuds_teleop_15k")
++    config: str = "pi05_yam_abc_earbuds"
++    demo_stride: int = 30          # 60 Hz demos -> 2 Hz
++    session_stride: int = 2        # 5 Hz collector frames -> 2.5 Hz
++    shard_size: int = 256
++
++
++def _obs(images: dict) -> dict:
++    # the Aloha input transform expects CHW uint8 (what the live limb client
++    # sends) — HWC here raised PIL "(1, 1, 480)" inside resize_with_pad
++    return {"state": np.zeros(14, np.float32),
++            "images": {KEYMAP[c]: np.ascontiguousarray(
++                images[c].transpose(2, 0, 1)) for c in CAMS},
++            "prompt": PROMPT}
++
++
++def _demo_frames(ep: pathlib.Path, stride: int):
++    caps = {c: cv2.VideoCapture(str(ep / f"{c}.mp4")) for c in CAMS}
++    n = min(int(caps[c].get(cv2.CAP_PROP_FRAME_COUNT)) for c in CAMS)
++    for t in range(0, n, stride):
++        imgs = {}
++        ok_all = True
++        for c, cap in caps.items():
++            cap.set(cv2.CAP_PROP_POS_FRAMES, t)
++            ok, fr = cap.read()
++            ok_all &= ok
++            if ok:
++                imgs[c] = cv2.cvtColor(fr, cv2.COLOR_BGR2RGB)
++        if ok_all:
++            yield imgs
++    for cap in caps.values():
++        cap.release()
++
++
++def _session_frames(ep_dir: pathlib.Path, stride: int):
++    fdir = ep_dir / "frames"
++    ticks = sorted(int(p.stem.split("_")[-1]) for p in fdir.glob("head_camera_*.png"))
++    for t in ticks[::stride]:
++        imgs = {}
++        ok = True
++        for c in CAMS:
++            p = fdir / f"{c}_{t:05d}.png"
++            img = cv2.imread(str(p))
++            ok &= img is not None
++            if img is not None:
++                imgs[c] = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
++        if ok:
++            yield imgs
++
++
++def main(args: Args) -> None:
++    from openpi.policies import policy_config
++    from openpi.training import config as _config
++
++    policy = policy_config.create_trained_policy(
++        _config.get_config(args.config), args.ckpt)
++    OUT.mkdir(parents=True, exist_ok=True)
++
++    toks, masks, shard = [], [], 0
++
++    def flush():
++        nonlocal toks, masks, shard
++        if not toks:
++            return
++        np.savez_compressed(OUT / f"tokens_{shard:03d}.npz",
++                            tokens=np.stack(toks), mask=np.stack(masks))
++        print(f"[extract] shard {shard}: {len(toks)} frames", flush=True)
++        shard += 1
++        toks, masks = [], []
++
++    # SECOND-EARBUD demos (user 2026-08-16): these two episodes in the same
++    # directory demo a DIFFERENT sub-task (inserting the SECOND earbud into
++    # the right slot) — the current sub-task is the FIRST earbud only.
++    exclude = {"episode_20260814_144715_0014", "episode_20260814_144859_0016"}
++    sources = []
++    for ep in sorted(DEMOS.glob("episode_*")):
++        if ep.name in exclude:
++            print(f"[extract] SKIP {ep.name} (second-earbud sub-task demo)", flush=True)
++            continue
++        sources.append(("demo", ep, _demo_frames(ep, args.demo_stride)))
++    for e in json.loads(SEED_LIST.read_text())["episodes"]:
++        d = SESSIONS / e["session"] / e["ep"]
++        if d.exists():
++            sources.append(("succ", d, _session_frames(d, args.session_stride)))
++
++    n_total = 0
++    for kind, src, frames in sources:
++        n_src = 0
++        for imgs in frames:
++            t, m = policy.extract_tokens(_obs(imgs))
++            toks.append(t)
++            masks.append(m)
++            n_src += 1
++            n_total += 1
++            if len(toks) >= args.shard_size:
++                flush()
++        print(f"[extract] {kind} {src.name}: {n_src} frames", flush=True)
++    flush()
++    print(f"[extract] DONE: {n_total} frames -> {OUT}", flush=True)
++
++
++if __name__ == "__main__":
++    main(tyro.cli(Args))
+diff --git a/scripts/extract_prefix_tokens_v2.py b/scripts/extract_prefix_tokens_v2.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..6ce102257bdf01ecf0393195eaf17d9a520e7296
+--- /dev/null
++++ b/scripts/extract_prefix_tokens_v2.py
+@@ -0,0 +1,163 @@
++"""Extract pi0.5 UNPOOLED image-token embeddings for RL-token **v2** training
++(shared RL1+RL2 encoder; user 2026-08-17 "use expert demos as RL token" +
++subrl2_second_earbud_plan.md corpus spec).
++
++Corpus:
++  1) EXPERT DEMOS — the LeRobot earbuds_30fps dataset sliced back to
++     per-episode clips (dump_lerobot_demo_episodes.py):
++     ~/subrl_runs/earbuds30_demo_episodes/demo_ep_NNN/<cam>.mp4
++     38 full-task episodes @30 fps incl. SECOND-earbud insertion and the lid
++     close. stride 15 -> 2 Hz (~3.8k frames). No exclusions — v2 WANTS the
++     second-earbud scenes v1 had to skip.
++  2) RL ROLLOUTS — up to `per_episode` evenly-spaced frame ticks from every
++     GENUINELY-LABELED training collector episode (subtask_rl_earbud_insert
++     sessions; meta outcome in success / human_labeled_failure /
++     insert_failed): failure/perturbation states the demos don't contain.
++     EXCLUDED (user 2026-08-17): eval sessions (partial-task recordings),
++     unrecoverable episodes, verdict_unresolved/timeout episodes, and dirs
++     without meta.json + rl_journal.jsonl.
++
++RUN WITH THE SERVE STOPPED — loads the full pi0.5 checkpoint on the 5090.
++~60-90 min for ~7-8k frames.
++
++  cd ~/Desktop/research/limb/openpi
++  .venv/bin/python scripts/extract_prefix_tokens_v2.py
++
++Output: shards under ~/subrl_runs/rl_token_data_v2/tokens_*.npz
++        {tokens float16 [n, S, 2048], mask bool [n, S]} — same format as v1;
++train with train_rl_token.py --data ~/subrl_runs/rl_token_data_v2 \
++        --out .../checkpoints/rl_token_earbud_v2.npz
++"""
++from __future__ import annotations
++
++import dataclasses
++import pathlib
++
++import cv2
++import numpy as np
++import tyro
++
++DEMO_DUMP = pathlib.Path.home() / "subrl_runs/earbuds30_demo_episodes"
++SESSION_DIRS = (
++    pathlib.Path.home() / "Desktop/research/limb/recordings/subtask_rl_earbud_insert",
++)
++OUT = pathlib.Path.home() / "subrl_runs/rl_token_data_v2"
++PROMPT = "insert the wireless bluetooth earbuds into the charging case"
++CAMS = ("head_camera", "left_wrist_camera", "right_wrist_camera")
++KEYMAP = {"head_camera": "cam_high", "left_wrist_camera": "cam_left_wrist",
++          "right_wrist_camera": "cam_right_wrist"}
++
++
++@dataclasses.dataclass
++class Args:
++    ckpt: str = str(pathlib.Path.home() / ".cache/openpi/hf/pi05_yam_earbuds_teleop_15k")
++    config: str = "pi05_yam_abc_earbuds"
++    demo_stride: int = 15          # 30 fps demo dump -> 2 Hz
++    per_episode: int = 10          # RL rollout frames per collector episode
++    shard_size: int = 256
++
++
++def _obs(images: dict) -> dict:
++    # CHW uint8 (the live limb client's format — HWC raised PIL "(1,1,480)")
++    return {"state": np.zeros(14, np.float32),
++            "images": {KEYMAP[c]: np.ascontiguousarray(
++                images[c].transpose(2, 0, 1)) for c in CAMS},
++            "prompt": PROMPT}
++
++
++def _demo_frames(ep: pathlib.Path, stride: int):
++    caps = {c: cv2.VideoCapture(str(ep / f"{c}.mp4")) for c in CAMS}
++    n = min(int(caps[c].get(cv2.CAP_PROP_FRAME_COUNT)) for c in CAMS)
++    for t in range(0, n, stride):
++        imgs = {}
++        ok_all = True
++        for c, cap in caps.items():
++            cap.set(cv2.CAP_PROP_POS_FRAMES, t)
++            ok, fr = cap.read()
++            ok_all &= ok
++            if ok:
++                imgs[c] = cv2.cvtColor(fr, cv2.COLOR_BGR2RGB)
++        if ok_all:
++            yield imgs
++    for cap in caps.values():
++        cap.release()
++
++
++def _session_frames(ep_dir: pathlib.Path, budget: int):
++    fdir = ep_dir / "frames"
++    ticks = sorted(int(p.stem.split("_")[-1]) for p in fdir.glob("head_camera_*.png"))
++    if not ticks:
++        return
++    idx = np.unique(np.linspace(0, len(ticks) - 1, min(budget, len(ticks))).astype(int))
++    for t in (ticks[i] for i in idx):
++        imgs = {}
++        ok = True
++        for c in CAMS:
++            img = cv2.imread(str(fdir / f"{c}_{t:05d}.png"))
++            ok &= img is not None
++            if img is not None:
++                imgs[c] = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
++        if ok:
++            yield imgs
++
++
++def main(args: Args) -> None:
++    from openpi.policies import policy_config
++    from openpi.training import config as _config
++
++    policy = policy_config.create_trained_policy(
++        _config.get_config(args.config), args.ckpt)
++    OUT.mkdir(parents=True, exist_ok=True)
++
++    toks, masks, shard = [], [], 0
++
++    def flush():
++        nonlocal toks, masks, shard
++        if not toks:
++            return
++        np.savez_compressed(OUT / f"tokens_{shard:03d}.npz",
++                            tokens=np.stack(toks), mask=np.stack(masks))
++        print(f"[extract] shard {shard}: {len(toks)} frames", flush=True)
++        shard += 1
++        toks, masks = [], []
++
++    import json as _json
++    KEEP_OUTCOMES = {"success", "human_labeled_failure", "insert_failed"}
++    sources = [("demo", ep, _demo_frames(ep, args.demo_stride))
++               for ep in sorted(DEMO_DUMP.glob("demo_ep_*"))]
++    n_eps = n_skip = 0
++    for root in SESSION_DIRS:
++        for sess in sorted(root.glob("session_*")):
++            for ep in sorted(sess.glob("ep*")):
++                meta = ep / "meta.json"
++                if not ((ep / "frames").is_dir() and meta.exists()
++                        and (ep / "rl_journal.jsonl").exists()):
++                    continue
++                outcome = str(_json.load(open(meta)).get("outcome", ""))
++                if outcome not in KEEP_OUTCOMES:
++                    n_skip += 1
++                    continue
++                sources.append((f"rl:{sess.name[-6:]}", ep,
++                                _session_frames(ep, args.per_episode)))
++                n_eps += 1
++    print(f"[extract] {len(sources)} sources ({n_eps} RL episodes kept, "
++          f"{n_skip} excluded by outcome)", flush=True)
++
++    n_total = 0
++    for kind, src, frames in sources:
++        n_src = 0
++        for imgs in frames:
++            t, m = policy.extract_tokens(_obs(imgs))
++            toks.append(t)
++            masks.append(m)
++            n_src += 1
++            n_total += 1
++            if len(toks) >= args.shard_size:
++                flush()
++        print(f"[extract] {kind} {src.name}: {n_src} frames (total {n_total})", flush=True)
++    flush()
++    print(f"[extract] DONE: {n_total} frames -> {OUT}", flush=True)
++
++
++if __name__ == "__main__":
++    main(tyro.cli(Args))
+diff --git a/scripts/serve_policy_metadata_test.py b/scripts/serve_policy_metadata_test.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..e661d0eff54acc9dca57d68c399c3d91d2989c21
+--- /dev/null
++++ b/scripts/serve_policy_metadata_test.py
+@@ -0,0 +1,20 @@
++"""Serving metadata preserves encoder identity and identifies the base policy."""
++import pathlib
++import sys
++
++sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
++from serve_policy import Args, Checkpoint, build_server_metadata
++
++
++def test_checkpoint_handshake_identifies_base_without_mutating_policy_metadata():
++    original = {"image_embedding_contract": "rl_token", "rl_token_sha256": "abc"}
++    args = Args(policy=Checkpoint(config="pi05_yam_abc_earbuds", dir="/tmp/earbud_sft"))
++    result = build_server_metadata(args, original)
++    assert result == dict(original, policy_config="pi05_yam_abc_earbuds", policy_checkpoint="/tmp/earbud_sft")
++    assert "policy_config" not in original
++
++
++def test_default_handshake_reports_the_selected_default_checkpoint():
++    result = build_server_metadata(Args(), {})
++    assert result["policy_config"] == "pi0_aloha_sim"
++    assert result["policy_checkpoint"] == "gs://openpi-assets/checkpoints/pi0_aloha_sim"
+diff --git a/scripts/train_rl_token.py b/scripts/train_rl_token.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..a5d1ef6ae1635c37cb8d19baa0561647edaa7a89
+--- /dev/null
++++ b/scripts/train_rl_token.py
+@@ -0,0 +1,122 @@
++"""Train the learned RL-token encoder-decoder (RLT §IV-A reconstruction
++bottleneck) on the embeddings dumped by extract_prefix_tokens.py.
++
++Small model (2-layer, d=512) over precomputed tokens — trains in minutes.
++Fits beside the running serve on GPU (<1 GB) or use --cpu.
++
++  cd ~/Desktop/research/limb/openpi
++  .venv/bin/python scripts/train_rl_token.py            # GPU
++  JAX_PLATFORMS=cpu .venv/bin/python scripts/train_rl_token.py --steps 3000
++
++Output: ~/Desktop/research/SubRL-VLA/checkpoints/rl_token_earbud.npz
++Deploy: serve pi0.5 with SUBRL_RETURN_EMBED=1 SUBRL_RLTOKEN=<that npz>.
++NOTE: deploying changes z_rl SEMANTICS — start a fresh run lineage (v3);
++never mix with a mean-pool replay.
++"""
++from __future__ import annotations
++
++import dataclasses
++import pathlib
++import sys
++import time
++
++import jax
++import jax.numpy as jnp
++import numpy as np
++import tyro
++
++sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
++from openpi.models import rl_token as rt  # noqa: E402
++
++DATA = pathlib.Path.home() / "subrl_runs/rl_token_data"
++OUT = pathlib.Path.home() / "Desktop/research/SubRL-VLA/checkpoints/rl_token_earbud.npz"
++
++
++@dataclasses.dataclass
++class Args:
++    # v2 corpus/output overrides (2026-08-17: shared RL1+RL2 encoder trains
++    # from rl_token_data_v2 -> rl_token_earbud_v2.npz; defaults = v1 paths)
++    data: str = str(DATA)
++    out: str = str(OUT)
++    steps: int = 4000
++    batch: int = 16
++    lr: float = 1e-4
++    d_model: int = 512
++    n_layers: int = 2
++    n_heads: int = 8
++    val_frac: float = 0.05
++    seed: int = 0
++    # per-camera reconstruction weights (user 2026-08-16: the LEFT wrist view
++    # shows the clear success/failure evidence for this sub-task — weight it
++    # so the bottleneck keeps its detail). Token blocks: head [0:256],
++    # LEFT wrist [256:512], right wrist [512:768].
++    left_weight: float = 4.0
++    head_weight: float = 1.0
++    right_weight: float = 1.0
++
++
++def main(args: Args) -> None:
++    data_dir = pathlib.Path(args.data)
++    shards = sorted(data_dir.glob("tokens_*.npz"))
++    if not shards:
++        raise SystemExit(f"[train] no shards in {data_dir} — run the extractor first")
++    # keep float16 in RAM (v2 corpus 2026-08-17: 9.8k frames as float32 = 62 GB
++    # = the whole machine -> silent OOM kill); cast per-batch instead
++    toks = np.concatenate([np.load(s)["tokens"] for s in shards])
++    mask = np.concatenate([np.load(s)["mask"] for s in shards])
++    print(f"[train] {len(toks)} frames, token seq {toks.shape[1]} x {toks.shape[2]}")
++    rng = np.random.default_rng(args.seed)
++    order = rng.permutation(len(toks))
++    n_val = max(8, int(len(toks) * args.val_frac))
++    val_i, tr_i = order[:n_val], order[n_val:]
++
++    params = rt.init_params(jax.random.key(args.seed), d_model=args.d_model,
++                            n_layers=args.n_layers, n_heads=args.n_heads)
++    cfg, wts = rt.split(params)
++
++    import optax
++    opt = optax.adam(args.lr)
++    ost = opt.init(wts)
++
++    S = toks.shape[1]
++    blk = S // 3
++    tw = np.concatenate([np.full(blk, args.head_weight, np.float32),
++                         np.full(blk, args.left_weight, np.float32),
++                         np.full(S - 2 * blk, args.right_weight, np.float32)])
++    print(f"[train] token weights per camera block: head {args.head_weight} / "
++          f"LEFT wrist {args.left_weight} / right {args.right_weight}")
++    tw_j = jnp.asarray(tw)
++
++    @jax.jit
++    def step(w, o, tb, mb):
++        loss, g = jax.value_and_grad(
++            lambda w_: rt.recon_loss(rt.join(cfg, w_), tb, mb, tw_j))(w)
++        up, o2 = opt.update(g, o)
++        return optax.apply_updates(w, up), o2, loss
++
++    @jax.jit
++    def vloss(w, tb, mb):
++        return rt.recon_loss(rt.join(cfg, w), tb, mb, tw_j)
++
++    t0 = time.time()
++    for i in range(args.steps):
++        bi = rng.choice(tr_i, size=min(args.batch, len(tr_i)), replace=False)
++        wts, ost, loss = step(wts, ost, jnp.asarray(toks[bi], jnp.float32), jnp.asarray(mask[bi]))
++        if i % 200 == 0 or i == args.steps - 1:
++            vl = float(np.mean([float(vloss(wts, jnp.asarray(toks[val_i[j:j + args.batch]], jnp.float32),
++                                            jnp.asarray(mask[val_i[j:j + args.batch]])))
++                                for j in range(0, len(val_i), args.batch)]))
++            print(f"[train] step {i}: train {float(loss):.4f} val {vl:.4f} "
++                  f"({time.time() - t0:.0f}s)", flush=True)
++
++    # baseline for context: reconstruction from the MEAN-POOL (what z_rl was)
++    out_path = pathlib.Path(args.out)
++    out_path.parent.mkdir(parents=True, exist_ok=True)
++    rt.save_npz(rt.join(cfg, wts), out_path)
++    print(f"[train] saved -> {out_path}\n[train] deploy: SUBRL_RETURN_EMBED=1 "
++          f"SUBRL_RLTOKEN={out_path} on the serve; NEW run lineage required",
++          flush=True)
++
++
++if __name__ == "__main__":
++    main(tyro.cli(Args))
+diff --git a/src/openpi/models/lego_features.py b/src/openpi/models/lego_features.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1fb1f9535cd35c3457eef43a9cdcaaab68e1b55
+--- /dev/null
++++ b/src/openpi/models/lego_features.py
+@@ -0,0 +1,60 @@
++"""Fixed LEGO feature readouts over named post-transformer image-token spans.
++
++The 80/20 weights are an explicit initial design, not learned attention. Tokens
++already contain cross-camera/context information from the frozen transformer;
++these weights prioritize the readout locations, not independent camera models.
++"""
++import jax.numpy as jnp
++
++
++LEGO_LEFT_FEATURE_CONTRACT = "lego_left_wrist80_head20_v1"
++LEFT_CAMERA = "left_wrist_0_rgb"
++HEAD_CAMERA = "base_0_rgb"
++FEATURE_DIM = 2048
++
++
++def pool_lego_image_features(embeddings, mask, image_spans):
++    """Return original pooled features, left-prioritized features and validity.
++
++    ``image_spans`` comes from the actual image-embedding loop, as
++    ``[(camera_key, start, stop), ...]``. Camera order and token counts need not
++    match. Missing/masked required views invalidate only the left readout.
++    """
++    if embeddings.ndim != 3 or mask.shape != embeddings.shape[:2]:
++        raise ValueError("image embeddings and mask must be [B,S,D] and [B,S]")
++    if embeddings.shape[-1] != FEATURE_DIM:
++        raise ValueError("LEGO left features require 2048-dimensional image tokens")
++    spans = {}
++    offset = 0
++    for name, start, stop in image_spans:
++        if name in spans or start != offset or stop <= start or stop > embeddings.shape[1]:
++            raise ValueError("image spans must identify contiguous actual image-token blocks")
++        spans[name] = (start, stop)
++        offset = stop
++    if offset != embeddings.shape[1]:
++        raise ValueError("image spans must cover exactly the image tokens")
++
++    # Preserve the historical all-image mean arithmetic and dtype exactly.
++    m = mask.astype(embeddings.dtype)[..., None]
++    shared = ((embeddings * m).sum(axis=1) / jnp.maximum(m.sum(axis=1), 1.0)).astype(jnp.float32)
++    valid = jnp.ones(embeddings.shape[0], dtype=jnp.bool_)
++    means = []
++    for camera in (LEFT_CAMERA, HEAD_CAMERA):
++        if camera not in spans:
++            valid = jnp.zeros_like(valid)
++            means.append(jnp.zeros_like(shared))
++            continue
++        start, stop = spans[camera]
++        camera_tokens = embeddings[:, start:stop]
++        camera_mask = mask[:, start:stop]
++        weights = camera_mask.astype(camera_tokens.dtype)[..., None]
++        mean = ((camera_tokens * weights).sum(axis=1)
++                / jnp.maximum(weights.sum(axis=1), 1.0)).astype(jnp.float32)
++        valid = valid & jnp.all(camera_mask, axis=1) & jnp.all(jnp.isfinite(camera_tokens), axis=(1, 2))
++        means.append(mean)
++    left = 0.80 * means[0] + 0.20 * means[1]
++    valid = valid & jnp.all(jnp.isfinite(left), axis=1)
++    # A fixed-shape zero is only a JIT transport placeholder. The policy server
++    # emits None plus valid=False; clients must never treat this as a fallback.
++    left = jnp.where(valid[:, None], left, jnp.zeros_like(left))
++    return shared, left, valid
+diff --git a/src/openpi/models/lego_features_test.py b/src/openpi/models/lego_features_test.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ec288dad5af8759c47de53c48b448edbdc7b73c
+--- /dev/null
++++ b/src/openpi/models/lego_features_test.py
+@@ -0,0 +1,111 @@
++"""CPU-only fixed readout tests; no checkpoint or robot is needed."""
++from types import SimpleNamespace
++from unittest.mock import patch
++
++import jax
++import jax.numpy as jnp
++import numpy as np
++import pytest
++
++from openpi.models import pi0
++from openpi.models.lego_features import pool_lego_image_features
++
++
++def tokens(order=("right_wrist_0_rgb", "base_0_rgb", "left_wrist_0_rgb")):
++    values = {"right_wrist_0_rgb": (5, 100.), "base_0_rgb": (2, 10.), "left_wrist_0_rgb": (3, 2.)}
++    rows, spans, cursor = [], [], 0
++    for camera in order:
++        count, value = values[camera]
++        rows.append(jnp.full((1, count, 2048), value))
++        spans.append((camera, cursor, cursor + count)); cursor += count
++    return jnp.concatenate(rows, axis=1), jnp.ones((1, cursor), dtype=bool), tuple(spans)
++
++
++def test_named_camera_means_ignore_order_and_unequal_token_counts():
++    for order in (("right_wrist_0_rgb", "base_0_rgb", "left_wrist_0_rgb"),
++                  ("left_wrist_0_rgb", "right_wrist_0_rgb", "base_0_rgb")):
++        embeddings, mask, spans = tokens(order)
++        shared, left, valid = pool_lego_image_features(embeddings, mask, spans)
++        np.testing.assert_allclose(shared, (5 * 100 + 2 * 10 + 3 * 2) / 10)
++        np.testing.assert_allclose(left, .8 * 2 + .2 * 10)
++        assert bool(valid[0])
++
++
++def test_shared_mean_preserves_historical_dtype_arithmetic():
++    embeddings, mask, spans = tokens()
++    for dtype in (jnp.float32, jnp.bfloat16):
++        e = embeddings.astype(dtype)
++        m = mask.at[:, :5].set(False)
++        weights = m.astype(e.dtype)[..., None]
++        expected = ((e * weights).sum(axis=1) / jnp.maximum(weights.sum(axis=1), 1.0)).astype(jnp.float32)
++        shared, left, valid = pool_lego_image_features(e, m, spans)
++        np.testing.assert_array_equal(shared, expected)
++        np.testing.assert_allclose(left, 3.6)
++        assert bool(valid[0]), "masked right camera does not invalidate left/head readout"
++
++
++@pytest.mark.parametrize("camera", ["left_wrist_0_rgb", "base_0_rgb"])
++def test_missing_or_masked_required_camera_is_invalid(camera):
++    remaining = tuple(key for key in ("base_0_rgb", "left_wrist_0_rgb", "right_wrist_0_rgb") if key != camera)
++    embeddings, mask, spans = tokens(remaining)
++    _, left, valid = pool_lego_image_features(embeddings, mask, spans)
++    assert not bool(valid[0]); np.testing.assert_array_equal(left, 0.)
++    embeddings, mask, spans = tokens()
++    start, stop = next((start, stop) for key, start, stop in spans if key == camera)
++    mask = mask.at[:, start:stop].set(False)
++    _, left, valid = pool_lego_image_features(embeddings, mask, spans)
++    assert not bool(valid[0]); np.testing.assert_array_equal(left, 0.)
++
++
++def test_partial_mask_or_nonfinite_required_tokens_do_not_produce_features():
++    embeddings, mask, spans = tokens()
++    _, _, valid = pool_lego_image_features(embeddings, mask.at[:, -1].set(False), spans)
++    assert not bool(valid[0])
++    _, left, valid = pool_lego_image_features(embeddings.at[:, -1, 0].set(jnp.nan), mask, spans)
++    assert not bool(valid[0]); np.testing.assert_array_equal(left, 0.)
++
++
++def test_malformed_span_layout_is_rejected_instead_of_guessing_camera_indices():
++    embeddings, mask, spans = tokens()
++    for invalid in (spans[:-1], (("left_wrist_0_rgb", 0, 10), ("base_0_rgb", 0, 10)),
++                    (("base_0_rgb", 0, 5), ("base_0_rgb", 5, 10))):
++        with pytest.raises(ValueError):
++            pool_lego_image_features(embeddings, mask, invalid)
++    with pytest.raises(ValueError, match="2048"):
++        pool_lego_image_features(embeddings[:, :, :2], mask, spans)
++
++
++def test_pooling_is_jittable_and_validity_is_per_batch_item():
++    embeddings, mask, spans = tokens()
++    embeddings = jnp.repeat(embeddings, 2, axis=0)
++    mask = jnp.repeat(mask, 2, axis=0).at[1, -1].set(False)
++    shared, left, valid = jax.jit(lambda e, m: pool_lego_image_features(e, m, spans))(embeddings, mask)
++    assert shared.shape == left.shape == (2, 2048)
++    np.testing.assert_array_equal(valid, [True, False])
++
++
++def test_model_records_actual_image_spans_and_runs_one_post_transformer_forward():
++    calls = {"image": [], "llm": 0}
++    def image_encoder(image, train=False):
++        value = int(np.asarray(image)[0, 0, 0, 0])
++        calls["image"].append(value)
++        count = {100: 5, 10: 2, 2: 3}[value]
++        return jnp.full((1, count, 2048), float(value)), None
++    def llm(inputs, **kwargs):
++        calls["llm"] += 1
++        # A visible transformation proves pooling uses post-LLM outputs.
++        return (inputs[0] + 7.0, None), None
++    model = SimpleNamespace(PaliGemma=SimpleNamespace(img=image_encoder, llm=llm))
++    model._embed_prefix_with_image_spans = lambda obs: pi0.Pi0._embed_prefix_with_image_spans(model, obs)
++    observation = SimpleNamespace(
++        images={name: jnp.full((1, 2, 2, 3), value) for name, value in
++                (("right_wrist_0_rgb", 100), ("base_0_rgb", 10), ("left_wrist_0_rgb", 2))},
++        image_masks={name: jnp.array([True]) for name in
++                     ("right_wrist_0_rgb", "base_0_rgb", "left_wrist_0_rgb")},
++        tokenized_prompt=None)
++    with patch.object(pi0._model, "preprocess_observation", side_effect=lambda rng, obs, train=False: obs):
++        shared, left, valid = pi0.Pi0.extract_lego_image_embeddings(model, None, observation)
++    assert calls == {"image": [100, 10, 2], "llm": 1}
++    np.testing.assert_allclose(shared, 52.6 + 7.)
++    np.testing.assert_allclose(left, .8 * (2 + 7) + .2 * (10 + 7))
++    assert bool(valid[0])
+diff --git a/src/openpi/models/rl_token.py b/src/openpi/models/rl_token.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..c8b7a4e64df0921febc06ba5057f751c6715c7db
+--- /dev/null
++++ b/src/openpi/models/rl_token.py
+@@ -0,0 +1,200 @@
++"""Learned RL-token encoder/decoder (RLT paper arXiv:2604.23073 §IV-A;
++user 2026-08-16: replace the mean-pooled z_rl with the paper's learned
++reconstruction-bottleneck readout, trained on the earbud demos + verified
++success episodes).
++
++Pure-jnp transformer (no flax dependency) so ONE forward implementation is
++shared by the trainer (scripts/train_rl_token.py) and the serve-time hook
++(policies/policy.py, env SUBRL_RLTOKEN=<npz>). Params live in a plain pytree
++saved/loaded as npz.
++
++  encode(params, tokens [b,s,2048], mask [b,s]) -> z_rl [b, 2048]
++      learned <rl> query appended to the (projected) VLA image tokens,
++      2 pre-LN transformer layers, output at the query position, projected
++      back to 2048 so every downstream consumer (learner z-dim, replay,
++      agent) is unchanged.
++  decode(params, z, targets, mask) -> reconstruction [b,s,2048]
++      causal transformer over [z, sg(t_1..t_{s-1})] predicting t_1..t_s —
++      the information bottleneck that forces z to retain the VLA's
++      knowledge (train-time only; never runs at serve time).
++"""
++from __future__ import annotations
++
++import jax
++import jax.numpy as jnp
++import numpy as np
++
++D_VLA = 2048
++
++
++def _layer_init(rng, d, n_heads):
++    ks = jax.random.split(rng, 6)
++    s = 1.0 / np.sqrt(d)
++    return {
++        "ln1": {"g": jnp.ones(d), "b": jnp.zeros(d)},
++        "qkv": {"w": jax.random.normal(ks[0], (d, 3 * d)) * s, "b": jnp.zeros(3 * d)},
++        "proj": {"w": jax.random.normal(ks[1], (d, d)) * s, "b": jnp.zeros(d)},
++        "ln2": {"g": jnp.ones(d), "b": jnp.zeros(d)},
++        "mlp1": {"w": jax.random.normal(ks[2], (d, 4 * d)) * s, "b": jnp.zeros(4 * d)},
++        "mlp2": {"w": jax.random.normal(ks[3], (4 * d, d)) * (s / 2), "b": jnp.zeros(d)},
++    }
++
++
++def init_params(rng, d_model: int = 512, n_layers: int = 2, n_heads: int = 8):
++    ks = jax.random.split(rng, 8 + 2 * n_layers)
++    s_in = 1.0 / np.sqrt(D_VLA)
++    s_dm = 1.0 / np.sqrt(d_model)
++    return {
++        "cfg": {"d_model": d_model, "n_layers": n_layers, "n_heads": n_heads},
++        "enc": {
++            "in": {"w": jax.random.normal(ks[0], (D_VLA, d_model)) * s_in, "b": jnp.zeros(d_model)},
++            "erl": jax.random.normal(ks[1], (d_model,)) * 0.02,
++            "layers": [_layer_init(ks[8 + i], d_model, n_heads) for i in range(n_layers)],
++            "ln_f": {"g": jnp.ones(d_model), "b": jnp.zeros(d_model)},
++            "out": {"w": jax.random.normal(ks[2], (d_model, D_VLA)) * s_dm, "b": jnp.zeros(D_VLA)},
++        },
++        "dec": {
++            "zin": {"w": jax.random.normal(ks[3], (D_VLA, d_model)) * s_in, "b": jnp.zeros(d_model)},
++            "tin": {"w": jax.random.normal(ks[4], (D_VLA, d_model)) * s_in, "b": jnp.zeros(d_model)},
++            "layers": [_layer_init(ks[8 + n_layers + i], d_model, n_heads) for i in range(n_layers)],
++            "ln_f": {"g": jnp.ones(d_model), "b": jnp.zeros(d_model)},
++            "head": {"w": jax.random.normal(ks[5], (d_model, D_VLA)) * s_dm, "b": jnp.zeros(D_VLA)},
++        },
++    }
++
++
++def _ln(x, p):
++    mu = x.mean(-1, keepdims=True)
++    v = ((x - mu) ** 2).mean(-1, keepdims=True)
++    return (x - mu) / jnp.sqrt(v + 1e-6) * p["g"] + p["b"]
++
++
++def _attn(x, p, n_heads, attn_mask):
++    b, s, d = x.shape
++    h = d // n_heads
++    qkv = x @ p["qkv"]["w"] + p["qkv"]["b"]
++    q, k, v = jnp.split(qkv, 3, axis=-1)
++    q = q.reshape(b, s, n_heads, h).transpose(0, 2, 1, 3)
++    k = k.reshape(b, s, n_heads, h).transpose(0, 2, 1, 3)
++    v = v.reshape(b, s, n_heads, h).transpose(0, 2, 1, 3)
++    logits = (q @ k.transpose(0, 1, 3, 2)) / np.sqrt(h)
++    logits = jnp.where(attn_mask[:, None, :, :], logits, -1e30)
++    out = jax.nn.softmax(logits, axis=-1) @ v
++    out = out.transpose(0, 2, 1, 3).reshape(b, s, d)
++    return out @ p["proj"]["w"] + p["proj"]["b"]
++
++
++def _block(x, p, n_heads, attn_mask):
++    x = x + _attn(_ln(x, p["ln1"]), p, n_heads, attn_mask)
++    y = _ln(x, p["ln2"])
++    y = jax.nn.gelu(y @ p["mlp1"]["w"] + p["mlp1"]["b"]) @ p["mlp2"]["w"] + p["mlp2"]["b"]
++    return x + y
++
++
++def encode(params, tokens, mask):
++    """tokens [b,s,2048] float, mask [b,s] bool -> z_rl [b, 2048] float32."""
++    cfg = params["cfg"]
++    e = params["enc"]
++    b, s, _ = tokens.shape
++    x = tokens.astype(jnp.float32) @ e["in"]["w"] + e["in"]["b"]
++    x = jnp.concatenate([x, jnp.broadcast_to(e["erl"], (b, 1, cfg["d_model"]))], axis=1)
++    key_valid = jnp.concatenate([mask.astype(bool), jnp.ones((b, 1), bool)], axis=1)
++    attn_mask = jnp.broadcast_to(key_valid[:, None, :], (b, s + 1, s + 1))
++    for lp in e["layers"]:
++        x = _block(x, lp, cfg["n_heads"], attn_mask)
++    z = _ln(x[:, -1], e["ln_f"])
++    return (z @ e["out"]["w"] + e["out"]["b"]).astype(jnp.float32)
++
++
++def decode(params, z, targets, mask):
++    """Causal reconstruction: inputs [z, t_1..t_{s-1}] -> predictions for t_1..t_s."""
++    cfg = params["cfg"]
++    d = params["dec"]
++    b, s, _ = targets.shape
++    zt = (z @ d["zin"]["w"] + d["zin"]["b"])[:, None, :]
++    tt = targets[:, :-1].astype(jnp.float32) @ d["tin"]["w"] + d["tin"]["b"]
++    x = jnp.concatenate([zt, tt], axis=1)                       # [b, s, dm]
++    causal = jnp.tril(jnp.ones((s, s), bool))
++    key_valid = jnp.concatenate([jnp.ones((b, 1), bool), mask[:, :-1].astype(bool)], axis=1)
++    attn_mask = causal[None] & key_valid[:, None, :]
++    for lp in d["layers"]:
++        x = _block(x, lp, cfg["n_heads"], attn_mask)
++    x = _ln(x, d["ln_f"])
++    return x @ d["head"]["w"] + d["head"]["b"]                  # [b, s, 2048]
++
++
++def recon_loss(params, tokens, mask, token_weights=None):
++    """Masked MSE of the autoregressive reconstruction (RLT eq. 2).
++    `token_weights` [s] (optional): per-token loss weights — used to make the
++    bottleneck prioritize specific camera blocks (user 2026-08-16: the LEFT
++    wrist view carries the release/insert evidence for this sub-task; head
++    and right wrist mostly don't)."""
++    tgt = jax.lax.stop_gradient(tokens.astype(jnp.float32))
++    z = encode(params, tokens, mask)
++    pred = decode(params, z, tgt, mask)
++    m = mask.astype(jnp.float32)[..., None]
++    if token_weights is not None:
++        m = m * jnp.asarray(token_weights, jnp.float32)[None, :, None]
++    return (((pred - tgt) ** 2) * m).sum() / jnp.maximum(m.sum() * tgt.shape[-1], 1.0)
++
++
++def split(params):
++    """(cfg, weights) — grad only over `weights`; cfg holds non-diff ints."""
++    return params["cfg"], {"enc": params["enc"], "dec": params["dec"]}
++
++
++def join(cfg, weights):
++    return {"cfg": cfg, **weights}
++
++
++def save_npz(params, path) -> None:
++    flat = {}
++
++    def walk(p, prefix):
++        if isinstance(p, dict):
++            for k, v in p.items():
++                walk(v, f"{prefix}/{k}")
++        elif isinstance(p, list):
++            for i, v in enumerate(p):
++                walk(v, f"{prefix}/{i}")
++        else:
++            flat[prefix] = np.asarray(p)
++
++    walk({"enc": params["enc"], "dec": params["dec"]}, "")
++    flat["/cfg/d_model"] = np.asarray(params["cfg"]["d_model"])
++    flat["/cfg/n_layers"] = np.asarray(params["cfg"]["n_layers"])
++    flat["/cfg/n_heads"] = np.asarray(params["cfg"]["n_heads"])
++    np.savez(path, **flat)
++
++
++def load_npz(path):
++    raw = dict(np.load(path))
++    cfg = {"d_model": int(raw.pop("/cfg/d_model")), "n_layers": int(raw.pop("/cfg/n_layers")),
++           "n_heads": int(raw.pop("/cfg/n_heads"))}
++    out = {"cfg": cfg}
++    for key, val in raw.items():
++        parts = [p for p in key.split("/") if p]
++        node = out
++        for i, part in enumerate(parts[:-1]):
++            nxt = parts[i + 1]
++            if part.isdigit():
++                part = int(part)
++            if isinstance(node, list):
++                while len(node) <= part:
++                    node.append({})
++                if not node[part]:
++                    node[part] = [] if nxt.isdigit() else {}
++                node = node[part]
++            else:
++                if part not in node or (isinstance(node[part], dict) and not node[part]):
++                    node[part] = [] if nxt.isdigit() else {}
++                node = node[part]
++        leaf = parts[-1]
++        leaf = int(leaf) if leaf.isdigit() else leaf
++        if isinstance(node, list):
++            while len(node) <= leaf:
++                node.append(None)
++            node[leaf] = jnp.asarray(val)
++        else:
++            node[leaf] = jnp.asarray(val)
++    return out
+diff --git a/src/openpi/policies/earbud_metadata_policy_test.py b/src/openpi/policies/earbud_metadata_policy_test.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..ec9bd357af8bf3df9f6a34baad9543781a85dba7
+--- /dev/null
++++ b/src/openpi/policies/earbud_metadata_policy_test.py
+@@ -0,0 +1,35 @@
++"""The policy handshake identifies the earbud RL-token artifact, without a GPU."""
++import hashlib
++import os
++from unittest.mock import patch
++
++import pytest
++
++from openpi.policies.lego_features_policy_test import FakeModel
++from openpi.policies.policy import Policy
++
++
++class TokenModel(FakeModel):
++    def extract_image_tokens(self, rng, observation):
++        raise AssertionError("metadata check must not run inference")
++
++
++def test_rl_token_handshake_records_exact_file_digest(tmp_path):
++    artifact = tmp_path / "encoder.npz"
++    artifact.write_bytes(b"test encoder artifact")
++    with patch.dict(os.environ, SUBRL_RETURN_EMBED="1", SUBRL_LEGO_LEFT_EMBED="0",
++                    SUBRL_RLTOKEN=str(artifact)), \
++            patch("openpi.models.rl_token.load_npz", return_value={}), \
++            patch("openpi.policies.policy.nnx_utils.module_jit", side_effect=lambda f: f):
++        policy = Policy(TokenModel())
++    assert policy.metadata["image_embedding_contract"] == "rl_token"
++    assert policy.metadata["rl_token_path"] == str(artifact.resolve())
++    assert policy.metadata["rl_token_sha256"] == hashlib.sha256(artifact.read_bytes()).hexdigest()
++
++
++def test_unloadable_encoder_cannot_advertise_a_valid_contract(tmp_path):
++    with patch.dict(os.environ, SUBRL_RETURN_EMBED="1", SUBRL_LEGO_LEFT_EMBED="0",
++                    SUBRL_RLTOKEN=str(tmp_path / "missing.npz")), \
++            patch("openpi.policies.policy.nnx_utils.module_jit", side_effect=lambda f: f):
++        with pytest.raises(RuntimeError, match="could not be loaded"):
++            Policy(TokenModel())
+diff --git a/src/openpi/policies/lego_features_policy_test.py b/src/openpi/policies/lego_features_policy_test.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..a9437921499345af8ddf9ee5ce7b185b7b2d7518
+--- /dev/null
++++ b/src/openpi/policies/lego_features_policy_test.py
+@@ -0,0 +1,95 @@
++"""Feature flags and wire contract with a mock model, using CPU arrays only."""
++import os
++from unittest.mock import patch
++
++import jax.numpy as jnp
++import numpy as np
++import pytest
++
++from openpi.models.lego_features import LEGO_LEFT_FEATURE_CONTRACT
++from openpi.policies.aloha_policy import AlohaInputs
++from openpi.policies.policy import Policy
++
++
++class FakeModel:
++    def __init__(self, valid=True):
++        self.samples, self.old_features, self.both_features = 0, 0, 0
++        self.observation = None
++        self.valid = valid
++
++    def sample_actions(self, rng, observation, **kwargs):
++        self.samples += 1; self.observation = observation
++        return jnp.arange(28, dtype=jnp.float32).reshape(1, 2, 14)
++
++    def extract_image_embedding(self, rng, observation):
++        self.old_features += 1
++        return jnp.full((1, 2048), 3.0)
++
++    def extract_lego_image_embeddings(self, rng, observation):
++        self.both_features += 1
++        return jnp.full((1, 2048), 3.0), jnp.full((1, 2048), 8.0), jnp.array([self.valid])
++
++
++def make_policy(model, **environment):
++    flags = dict(SUBRL_RETURN_EMBED="1", SUBRL_LEGO_LEFT_EMBED="1", SUBRL_RLTOKEN="")
++    flags.update(environment)
++    with patch.dict(os.environ, flags), patch("openpi.policies.policy.nnx_utils.module_jit", side_effect=lambda fn: fn):
++        return Policy(model, transforms=[AlohaInputs(adapt_to_pi=False)])
++
++
++def obs():
++    return {"state": np.arange(14, dtype=np.float32),
++            "images": {name: np.full((3, 2, 2), value, np.uint8) for name, value in
++                       (("cam_high", 33), ("cam_left_wrist", 11), ("cam_right_wrist", 22))}}
++
++
++def test_left_flag_adds_contract_without_changing_physical_inputs_actions_or_shared_feature():
++    model = FakeModel(); policy = make_policy(model)
++    result = policy.infer(obs())
++    assert (model.samples, model.old_features, model.both_features) == (1, 0, 1)
++    assert set(model.observation.images) == {"base_0_rgb", "left_wrist_0_rgb", "right_wrist_0_rgb"}
++    for key, value in (("base_0_rgb", 33), ("left_wrist_0_rgb", 11), ("right_wrist_0_rgb", 22)):
++        np.testing.assert_allclose(model.observation.images[key], value / 255. * 2 - 1, atol=1e-6)
++    np.testing.assert_array_equal(model.observation.state, np.arange(14)[None])
++    np.testing.assert_array_equal(result["actions"], np.arange(28).reshape(2, 14))
++    np.testing.assert_array_equal(result["image_embedding"], 3.0)
++    np.testing.assert_array_equal(result["image_embedding_left"], 8.0)
++    assert result["image_embedding_left_valid"] is True
++    assert result["image_embedding_left_contract"] == LEGO_LEFT_FEATURE_CONTRACT
++    assert policy.metadata["image_embedding_left_contract"] == LEGO_LEFT_FEATURE_CONTRACT
++
++
++def test_invalid_left_feature_is_none_and_cannot_fall_back_to_shared():
++    result = make_policy(FakeModel(valid=False)).infer(obs())
++    assert result["image_embedding_left"] is None
++    assert result["image_embedding_left_valid"] is False
++    np.testing.assert_array_equal(result["image_embedding"], 3.0)
++
++
++def test_default_feature_path_keeps_legacy_payload_and_extractor():
++    model = FakeModel(); policy = make_policy(model, SUBRL_LEGO_LEFT_EMBED="0")
++    result = policy.infer(obs())
++    assert (model.samples, model.old_features, model.both_features) == (1, 1, 0)
++    assert "image_embedding_left" not in result
++    assert "image_embedding_left_contract" not in policy.metadata
++    np.testing.assert_array_equal(result["image_embedding"], 3.0)
++
++
++@pytest.mark.parametrize("flags", [dict(SUBRL_RETURN_EMBED="0"), dict(SUBRL_RLTOKEN="encoder.npz")])
++def test_incompatible_feature_flags_fail_before_inference(flags):
++    with pytest.raises(ValueError):
++        make_policy(FakeModel(), **flags)
++
++
++def test_left_feature_requires_supported_model_backend():
++    class OldModel:
++        pass
++    with pytest.raises(ValueError, match="JAX LEGO feature extractor"):
++        make_policy(OldModel())
++
++
++def test_aloha_missing_left_image_is_marked_invalid_in_model_observation():
++    model = FakeModel(); observation = obs(); del observation["images"]["cam_left_wrist"]
++    make_policy(model).infer(observation)
++    assert not bool(model.observation.image_masks["left_wrist_0_rgb"][0])
++    assert bool(model.observation.image_masks["base_0_rgb"][0])

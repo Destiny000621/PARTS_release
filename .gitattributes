@@ -1,0 +1,3 @@
+# Patch context and upstream legal notices must remain byte-for-byte intact.
+integrations/*.patch -whitespace
+integrations/licenses/* -whitespace

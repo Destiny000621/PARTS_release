@@ -1,0 +1,39 @@
+# Python and local environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Credentials: use environment variables or a local secret store.
+.env
+.env.*
+*.env
+*.pem
+*.key
+*.p12
+*.pfx
+.api
+.api_key
+.netrc
+.git-credentials
+credentials.*
+secrets.*
+service-account*.json
+service_account*.json
+
+# Weights, replay, recordings and run output stay local.
+checkpoints/
+*.pt
+*.pth
+*.pkl
+*.npz
+*.log
+*.jsonl
+wandb/
+logs/
+recordings/
+data/
+offline_runs/
+online_runs/
+evaluation_runs/
+training_runs/

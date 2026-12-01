@@ -1,6 +1,6 @@
 # From Pretraining to Proficiency: Real-World Subtask RL for Long-Horizon Manipulation with Minimal Human Intervention
 
-### PARTS: Policy Adaptation with RL on Targeted Subtasks
+### PARTS: <ins>P</ins>olicy <ins>A</ins>daptation with <ins>R</ins>L on <ins>T</ins>argeted <ins>S</ins>ubtasks
 
 [Sichang Su](https://destiny000621.github.io/)<sup>1,\*</sup>, Benjamin Yang<sup>2</sup>, Zhiyun Deng<sup>1</sup>, Boyuan Liang<sup>3</sup>, Yip Fun Yeung<sup>2</sup>, Zelin Wang<sup>2</sup>, [Lingfeng Sun](https://lingfeng.moe/)<sup>2,\*</sup>
 
@@ -11,7 +11,10 @@
     <img alt="Website" src="https://img.shields.io/badge/Website-Visit-blue?style=for-the-badge&logo=googlechrome&logoColor=white" />
   </a>
   <a href="https://arxiv.org/pdf/2609.21788" target="_blank">
-    <img alt="arXiv" src="https://img.shields.io/badge/arXiv-2609.21788-red?style=for-the-badge&logo=arxiv&logoColor=white" />
+    <img alt="Paper" src="https://img.shields.io/badge/Paper-PDF-red?style=for-the-badge&logo=adobeacrobatreader&logoColor=white" />
+  </a>
+  <a href="https://arxiv.org/abs/2609.21788" target="_blank">
+    <img alt="arXiv" src="https://img.shields.io/badge/arXiv-2609.21788-b31b1b?style=for-the-badge&logo=arxiv&logoColor=white" />
   </a>
   <a href="https://huggingface.co/collections/Sichang0621/parts" target="_blank">
     <img alt="Hugging Face" src="https://img.shields.io/badge/HuggingFace-Checkpoints%20%26%20Datasets-yellow?style=for-the-badge&logo=huggingface&logoColor=yellow" />

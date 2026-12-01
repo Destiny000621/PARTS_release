@@ -2,7 +2,7 @@
 
 ### PARTS: Policy Adaptation with RL on Targeted Subtasks
 
-[Sichang Su](https://destiny000621.github.io/)<sup>1,\*</sup>, Benjamin Yang<sup>2</sup>, Zhiyun Deng<sup>1</sup>, Boyuan Liang<sup>3</sup>, Yip Fun Yeung<sup>2</sup>, Zelin Wang<sup>2</sup>, Lingfeng Sun<sup>2,\*</sup>
+[Sichang Su](https://destiny000621.github.io/)<sup>1,\*</sup>, Benjamin Yang<sup>2</sup>, Zhiyun Deng<sup>1</sup>, Boyuan Liang<sup>3</sup>, Yip Fun Yeung<sup>2</sup>, Zelin Wang<sup>2</sup>, [Lingfeng Sun](https://lingfeng.moe/)<sup>2,\*</sup>
 
 <sup>1</sup> The University of Texas at Austin &nbsp; <sup>2</sup> Autel US &nbsp; <sup>3</sup> UC Berkeley &nbsp; <sup>\*</sup> Corresponding authors
 

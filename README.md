@@ -23,20 +23,18 @@ Language-guided visual perception supplies object and scene evidence;
 selectors combine this evidence with robot state and task order to route
 control. SAM3 provides promptable segmentation where configured.
 
-```mermaid
-flowchart LR
-  B[Frozen VLA: nominal actions] --> S[Subtask selector]
-  S -->|Bottleneck eligible| R[Bounded residual RL policy]
-  S -->|Other behaviors| C[Base-policy execution]
-  R --> V[Subtask verification]
-  V -->|Training reward| D[Separate subtask replay]
-  D --> L[Online RL and success-reweighted retraining]
-  L --> R
-  V -->|Training| T[Task-specific reset or retry]
-  V -->|Evaluation| C
-  T --> S
-  C --> S
-```
+<p align="center">
+  <img src="assets/parts_architecture.png" alt="PARTS architecture (Figure 2 of the paper)" width="100%">
+</p>
+
+*PARTS architecture (Figure 2 of the [paper](https://arxiv.org/pdf/2609.21788)).
+**Left:** humans identify bottlenecks from base-policy failures and specify
+contracts; coding agents implement selection, verification and reset programs.
+**Right:** residual policies correct the frozen base policy. Local rewards and
+per-bottleneck replay support online TD3+BC and retraining on all successes plus
+a fraction ρ of failures; retrained policies resume online learning. At
+evaluation, PARTS switches between the base and residual policies to complete
+the full task.*
 
 The learner uses twin critics and behavior-cloning regularization. Offline
 retraining selects all successful episodes and a random subset of failed
@@ -153,7 +151,8 @@ PARTS_release/
 │   ├── artifacts/      # task selectors, verifiers and reset primitives
 │   └── tasks/          # task authoring contracts
 ├── integrations/       # pinned YAM companion patches and license notices
-└── docs/               # method, agent runbook, training/evaluation and task pipelines
+├── docs/               # method, agent runbook, training/evaluation and task pipelines
+└── assets/             # README figure
 ```
 
 Checkpoints are written to `checkpoints/` at run time; that directory is not

@@ -8,7 +8,7 @@ replay and reward identity. One recording can contain many attempts by both arms
 This guide describes the supplied **human-label development recipe**. Automatic
 reward verification is a separate supported mode; validate it against operator
 feedback before changing the reward authority for a new setup. The reported
-LEGO experiment's automatic mode is described on the [project website](https://parts-rl.github.io/).
+LEGO experiment's automatic mode is described on the [project website](https://destiny000621.github.io/PARTS/).
 
 ## Contracts
 

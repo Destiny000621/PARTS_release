@@ -119,7 +119,7 @@ human-labeled experiments as zero-human training.
 The repository contains implementation, reusable guides and reported results; it does not
 establish a universal improvement over a base VLA or a validated result on a new
 robot without task-specific evidence. Reported Franka FR3 cable results and
-their evidence scope are documented on the [project website](https://parts-rl.github.io/), with an
+their evidence scope are documented on the [project website](https://destiny000621.github.io/PARTS/), with an
 [implementation guide](franka_single_arm_pipeline.md).
 [Runbook](parts_agent_runbook.md), [LEGO guide](lego_grasp_pipeline.md),
 [earbud guide](earbud_chain_pipeline.md) and [migration notes](parts_migration.md).

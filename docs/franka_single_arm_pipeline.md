@@ -12,7 +12,7 @@ The validated Franka cable selector, verifier and primitives
 and the SAM3 server ([`serve_sam3_hf.py`](../real_robot/services/serve_sam3_hf.py))
 are included in this repository, copied unchanged from the Franka revision used
 for the reported experiments. Reported results and demonstrations are on the
-[project website](https://parts-rl.github.io/). The commands
+[project website](https://destiny000621.github.io/PARTS/). The commands
 below adapt the service names and paths to current PARTS; they have not been
 rerun on the Franka here.
 

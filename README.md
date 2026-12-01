@@ -3,8 +3,8 @@
 **From Pretraining to Proficiency: Real-World Subtask RL for Long-Horizon
 Manipulation with Minimal Human Intervention**
 
-[Project website & videos](https://parts-rl.github.io/) ·
-[Paper](https://arxiv.org/abs/2609.21788) ·
+[Project website & videos](https://destiny000621.github.io/PARTS/) ·
+[Paper](https://arxiv.org/pdf/2609.21788) ·
 [Agent runbook](docs/parts_agent_runbook.md) ·
 [Training commands](docs/training.md) ·
 [Evaluation commands](docs/evaluation.md)
@@ -56,7 +56,7 @@ LEGO sorting tests repeated skill reuse over a long horizon. Its pi0.5-SFT
 demonstrations come from an online dataset with larger pieces; smaller physical
 LEGOs create a grasp-width mismatch. The repository supports both gripper-only
 and seven-channel selected-arm residuals, with separate replay/checkpoint
-contracts. See the [website](https://parts-rl.github.io/) and
+contracts. See the [website](https://destiny000621.github.io/PARTS/) and
 [paper](https://arxiv.org/abs/2609.21788) for the complete experiments and videos.
 
 ### Human involvement
@@ -92,7 +92,7 @@ resets, waiting for reward labels and RL update time.
 | **PARTS** | **95% (19/20)** | **20.1 s** |
 
 These are the author-reported aggregates on the
-[project website](https://parts-rl.github.io/#completion-time),
+[project website](https://destiny000621.github.io/PARTS/#completion-time),
 not statistics recomputed from the example videos. See the
 [Franka implementation guide](docs/franka_single_arm_pipeline.md).
 

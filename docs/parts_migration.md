@@ -6,17 +6,18 @@ The repository focuses on real-world RL. The `simulation/` tree, LIBERO task
 adapters, reset/verifier prototypes, media and external simulation symlink are
 removed. The real-robot `selector/` analyses and YAM kinematics remain.
 
-## Preferred interfaces
+## Renamed interfaces
 
-| Current name | Compatibility interface |
+| Current name | Former name (removed in this release) |
 |---|---|
 | `real_robot/services/parts_rl_service.py` | `subrl_rl_service.py` |
 | `PARTSLearner` | `SubRLLearner` |
 | `real_robot/services/parts_offline_buffer.py` | `subrl_offline_buffer.py` |
 | `real_robot/services/parts_side_contract.py` | `subrl_side_contract.py` |
-| [PARTS agent runbook](parts_agent_runbook.md) | old new-task playbook links redirect here |
+| `real_robot/services/test_parts_*.py` | `test_subrl_*.py` |
+| [PARTS agent runbook](parts_agent_runbook.md) | old new-task playbook |
 
-Legacy module imports and script launches remain supported. Checkpoint payloads,
+Imports and launches must use the current names. Checkpoint payloads,
 replay schema, action masks, physical-side fields and visual-feature identities
 do not change because of the method rename. The default checkpoint library is
 resolved relative to the repository, so a fresh clone named `PARTS` works too.

@@ -116,7 +116,7 @@ Do not change masks, feature identities or physical sides to force a load.
 The checker is read-only; the subsequent `limb record` command operates hardware:
 
 ```bash
-"$LIMB_ROOT/.venv/bin/python" "$PARTS_ROOT/real_robot/services/check_lego_dual_pipeline.py" \
+"$LIMB_ROOT/.venv/bin/python" "$PARTS_ROOT/real_robot/services/lego/check_lego_dual_pipeline.py" \
   --services training --right-run-name "$LEGO_RIGHT_RUN" --left-run-name "$LEGO_LEFT_RUN"
 cd "$LIMB_ROOT"
 uv run --no-sync limb record --config-path \
@@ -179,7 +179,7 @@ In separate terminals:
 Then check and launch the full-task recorder:
 
 ```bash
-"$LIMB_ROOT/.venv/bin/python" "$PARTS_ROOT/real_robot/services/check_lego_dual_pipeline.py" --services evaluation
+"$LIMB_ROOT/.venv/bin/python" "$PARTS_ROOT/real_robot/services/lego/check_lego_dual_pipeline.py" --services evaluation
 cd "$LIMB_ROOT"
 uv run --no-sync limb record --config-path \
   configs/yam_subtask_rl_lego_eval.yaml \

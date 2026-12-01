@@ -23,7 +23,7 @@ With source writers stopped, migrate a compatible checkpoint and replay into
 new destinations. Run independently for each arm with the appropriate paths:
 
 ```bash
-"$PARTS_PYTHON" "$PARTS_ROOT/real_robot/services/migrate_lego_arm7.py" \
+"$PARTS_PYTHON" "$PARTS_ROOT/real_robot/services/lego/migrate_lego_arm7.py" \
   --control-side "${LEGO_SIDE:?right or left}" \
   --source-journal "${SOURCE_JOURNAL:?Set source replay}" \
   --source-checkpoint "${SOURCE_CKPT:?Set source checkpoint}" \

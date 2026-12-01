@@ -10,6 +10,10 @@ import hashlib
 import pathlib
 import sys
 
+_LEGO_DIR = pathlib.Path(__file__).resolve().parents[1] / "lego"  # shared config checks
+if str(_LEGO_DIR) not in sys.path:
+    sys.path.insert(0, str(_LEGO_DIR))
+
 from check_lego_pipeline import ROOT, config, get_service, require
 from serve_earbud_stage import (RUNS_ROOT, DEFAULT_RUN_NAMES, INSERTION_MASK,
                               check_contract, identity, replay_contract, STAGES as LAUNCH_STAGES)

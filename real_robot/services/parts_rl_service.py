@@ -9,8 +9,8 @@ validated success verifiers provide terminal rewards through the robot collector
 Run from this directory (torch, numpy, requests, and openpi_client are required):
   python parts_rl_service.py --replay-url http://127.0.0.1:9102 --port 9101
 
-The legacy subrl_rl_service.py entry point, SubRLLearner class name, replay
-locations under ~/subrl_runs, and existing W&B project defaults remain compatible.
+Replay locations under ~/subrl_runs and the existing W&B project defaults keep
+their historical names.
 Use --no-learner --no-with-replay for checkpoint-only evaluation. The robot-side
 configuration must also disable exploration and replay collection for evaluation.
 """
@@ -464,7 +464,6 @@ class PARTSLearner:
 
 
 # Legacy imports and checkpoints may refer to this class name.
-SubRLLearner = PARTSLearner
 
 
 def _journal_episode_count(journal_path, fallback: int) -> int:

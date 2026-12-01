@@ -26,7 +26,7 @@ import cv2
 import numpy as np
 import torch
 
-PARTS_ROOT = pathlib.Path(os.environ.get("PARTS_ROOT", pathlib.Path(__file__).resolve().parents[2]))
+PARTS_ROOT = pathlib.Path(os.environ.get("PARTS_ROOT", pathlib.Path(__file__).resolve().parents[3]))
 CORPUS = PARTS_ROOT / "data" / "earbud_fail_corpus"
 OUT = PARTS_ROOT / "checkpoints" / "dinov2_align_head.npz"
 IMAGENET_MU = np.array([0.485, 0.456, 0.406])

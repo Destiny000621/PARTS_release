@@ -25,8 +25,8 @@ import sys
 import zipfile
 
 
-ROOT = Path(__file__).resolve().parents[2]
-SERVICE = Path(__file__).with_name("parts_rl_service.py")
+ROOT = Path(__file__).resolve().parents[3]
+SERVICE = Path(__file__).resolve().parents[1] / "parts_rl_service.py"
 RUNS_ROOT = Path.home() / "subrl_runs"
 MANIFEST_NAME = "earbud_stage.json"
 

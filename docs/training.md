@@ -131,7 +131,7 @@ separate terminals, with explicit compatible seeds for a new run:
 ```bash
 export PARTS_STAGE=rl1  # rl0, rl1 or rl2
 export PARTS_RUN="parts_earbud_${PARTS_STAGE}_v1"
-"$PARTS_PYTHON" "$PARTS_ROOT/real_robot/services/serve_earbud_stage.py" \
+"$PARTS_PYTHON" "$PARTS_ROOT/real_robot/services/earbud/serve_earbud_stage.py" \
   --stage "$PARTS_STAGE" --mode train --device "$PARTS_DEVICE" \
   --run-name "${PARTS_RUN:?Set a distinct stage run name}" \
   --seed-checkpoint "${PARTS_SEED_CKPT:?Set the compatible stage checkpoint}" \

@@ -18,11 +18,16 @@ from pathlib import Path
 import pickle
 import random
 import shutil
+import sys
 import tempfile
 from types import SimpleNamespace
 
 import numpy as np
 import torch
+
+_SERVICES_DIR = Path(__file__).resolve().parents[1]  # shared PARTS services
+if str(_SERVICES_DIR) not in sys.path:
+    sys.path.insert(0, str(_SERVICES_DIR))
 
 from migrate_earbud_insertion_joints import _publish_exclusive, _read_stable
 from parts_offline_buffer import cmd_build, ep_success, load_episodes

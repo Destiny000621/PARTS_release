@@ -13,7 +13,6 @@ To retain every success and a random 20% of all failure episodes:
 A --min-failure-len greater than one excludes short failures before sampling.
 The printed offline launch template uses separate scratch ports. Architecture,
 loss settings, and checkpoint selection must match the chosen training lineage.
-Legacy subrl_offline_buffer.py remains a compatible entry point.
 """
 
 from __future__ import annotations

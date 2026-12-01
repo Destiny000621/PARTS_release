@@ -10,8 +10,8 @@ from unittest.mock import patch
 
 import numpy as np
 import torch
-import subrl_rl_service as service
-import subrl_offline_buffer as offline
+import parts_rl_service as service
+import parts_offline_buffer as offline
 
 
 def args(**changes):
@@ -116,7 +116,7 @@ class ServiceTests(unittest.TestCase):
                      snapshot_dir=tmp, skill="lego", snapshot_replay=True)
             source_contract = service.ensure_replay_contract(a)
             journal.write_bytes(b"source replay")
-            learner = service.SubRLLearner(a)
+            learner = service.PARTSLearner(a)
             with contextlib.redirect_stdout(io.StringIO()):
                 service.write_snapshot(learner, a, 1, 1, 1)
             snapshots = list((pathlib.Path(tmp) / "lego").glob("ep0001_*"))
@@ -200,7 +200,7 @@ class ServiceTests(unittest.TestCase):
 
     def test_inference_masks_disabled_coordinates_after_exploration(self):
         a = args(action_mask="0,0,0,0,0,0,1")
-        learner = service.SubRLLearner(a)
+        learner = service.PARTSLearner(a)
         inputs = (np.zeros(a.z_dim), np.zeros(a.proprio_dim),
                   np.zeros((a.chunk_len, a.action_dim)))
         with patch.object(learner.actor, "forward", return_value=torch.full((1, 3, 7), 0.4)):
@@ -217,7 +217,7 @@ class ServiceTests(unittest.TestCase):
         for clone, q_weight in ((0, 0.0), (1, 0.0), (1, 0.15)):
             with self.subTest(succ_bc_clone=clone, q_weight=q_weight):
                 a = args(action_mask="0,0,0,0,0,0,1", succ_bc_clone=clone, q_weight=q_weight)
-                learner = service.SubRLLearner(a)
+                learner = service.PARTSLearner(a)
                 # Known actor output makes the BC scale test independent of init.
                 with torch.no_grad():
                     for parameter in learner.actor.parameters():
@@ -269,13 +269,13 @@ class ServiceTests(unittest.TestCase):
     def test_checkpoint_action_mask_is_required_identity(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "learner.pt"
-            full = service.SubRLLearner(args())
+            full = service.PARTSLearner(args())
             full.updates = 7
             full.save(path)
             checkpoint = torch.load(path)
             del checkpoint["action_mask"]
             torch.save(checkpoint, path)  # historical checkpoints imply all ones
-            masked = service.SubRLLearner(args(action_mask="0,0,0,0,0,0,1"))
+            masked = service.PARTSLearner(args(action_mask="0,0,0,0,0,0,1"))
             before = {k: v.clone() for k, v in masked.actor.state_dict().items()}
             self.assertFalse(masked.load(path))
             self.assertEqual(masked.updates, 0)
@@ -285,7 +285,7 @@ class ServiceTests(unittest.TestCase):
             masked.updates = 3
             masked.save(path)
             self.assertEqual(torch.load(path)["action_mask"], [0.0] * 6 + [1.0])
-            restored = service.SubRLLearner(args(action_mask=[0.0] * 6 + [1.0]))
+            restored = service.PARTSLearner(args(action_mask=[0.0] * 6 + [1.0]))
             self.assertTrue(restored.load(path))
             self.assertEqual(restored.updates, 3)
             self.assertFalse(full.load(path))
@@ -294,7 +294,7 @@ class ServiceTests(unittest.TestCase):
     def test_eval_requires_trained_checkpoint(self):
         with tempfile.TemporaryDirectory() as tmp:
             a = args(ckpt=str(pathlib.Path(tmp) / "missing.pt"), no_learner=True)
-            learner = service.SubRLLearner(a)
+            learner = service.PARTSLearner(a)
             with self.assertRaises(RuntimeError):
                 service.restore_checkpoint(learner, a)
             learner.save(a.ckpt)
@@ -302,20 +302,20 @@ class ServiceTests(unittest.TestCase):
                 service.restore_checkpoint(learner, a)
             learner.updates = 2
             learner.save(a.ckpt)
-            restored = service.SubRLLearner(a)
+            restored = service.PARTSLearner(a)
             self.assertTrue(service.restore_checkpoint(restored, a))
             self.assertEqual(restored.updates, 2)
 
     def test_invalid_resume_does_not_partially_load_or_overwrite(self):
         with tempfile.TemporaryDirectory() as tmp:
             a = args(ckpt=str(pathlib.Path(tmp) / "bad.pt"))
-            source = service.SubRLLearner(a)
+            source = service.PARTSLearner(a)
             source.save(a.ckpt)
             ck = torch.load(a.ckpt)
             ck["q2_t"]["trunk.0.weight"] = torch.zeros(1)
             torch.save(ck, a.ckpt)
             original_file = pathlib.Path(a.ckpt).read_bytes()
-            learner = service.SubRLLearner(a)
+            learner = service.PARTSLearner(a)
             original_actor = {k: v.clone() for k, v in learner.actor.state_dict().items()}
             with self.assertRaises(RuntimeError):
                 service.restore_checkpoint(learner, a)

@@ -8,6 +8,12 @@ import unittest
 
 import numpy as np
 
+import pathlib as _pathlib
+import sys as _sys
+_SERVICES_DIR = _pathlib.Path(__file__).resolve().parents[1]  # shared PARTS services
+if str(_SERVICES_DIR) not in _sys.path:
+    _sys.path.insert(0, str(_SERVICES_DIR))
+
 import serve_replay
 
 

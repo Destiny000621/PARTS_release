@@ -12,7 +12,13 @@ from unittest.mock import patch
 import numpy as np
 import torch
 
-import subrl_rl_service as service
+import pathlib as _pathlib
+import sys as _sys
+_SERVICES_DIR = _pathlib.Path(__file__).resolve().parents[1]  # shared PARTS services
+if str(_SERVICES_DIR) not in _sys.path:
+    _sys.path.insert(0, str(_SERVICES_DIR))
+
+import parts_rl_service as service
 
 
 MASK = "1,1,1,1,1,1,0"
@@ -75,7 +81,7 @@ class EarbudJointMaskTests(unittest.TestCase):
         torch.manual_seed(12)
 
     def test_inference_masks_gripper_after_exploration_and_keeps_sft_grip_context(self):
-        learner = service.SubRLLearner(insertion_args())
+        learner = service.PARTSLearner(insertion_args())
         constant_actor(learner.actor)
         data = insertion_batch()
         inputs = tuple(data[name][0] for name in ("z_rl", "proprio", "ref_chunk"))
@@ -102,7 +108,7 @@ class EarbudJointMaskTests(unittest.TestCase):
     def test_training_masks_all_critic_paths_and_normalizes_bc_over_six_joints(self):
         for clone, q_weight in ((0, 0.), (1, 0.), (1, .15)):
             with self.subTest(success_clone=clone, q_weight=q_weight):
-                learner = service.SubRLLearner(insertion_args(succ_bc_clone=clone, q_weight=q_weight))
+                learner = service.PARTSLearner(insertion_args(succ_bc_clone=clone, q_weight=q_weight))
                 constant_actor(learner.actor)
                 constant_actor(learner.actor_t)
                 data = insertion_batch()
@@ -189,8 +195,8 @@ class EarbudJointMaskTests(unittest.TestCase):
 
     def test_unexecuted_gripper_replay_values_cannot_change_learning(self):
         settings = insertion_args(ref_dropout=.5, fixed_std=.2, actor_update_period=2)
-        clean = service.SubRLLearner(settings)
-        polluted = service.SubRLLearner(settings)
+        clean = service.PARTSLearner(settings)
+        polluted = service.PARTSLearner(settings)
         for name in NETWORKS:
             getattr(polluted, name).load_state_dict(getattr(clean, name).state_dict())
         clean_batch = insertion_batch()

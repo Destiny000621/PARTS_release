@@ -15,7 +15,7 @@ from unittest.mock import Mock
 import numpy as np
 
 import serve_replay
-import subrl_rl_service
+import parts_rl_service
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "limb"))
@@ -75,7 +75,7 @@ def actor_for(side, feature, mask, strict):
                               action_mask=mask, param_version=1, updates=1,
                               infer=Mock(return_value=output))
     args = SimpleNamespace(require_action_mask=strict, no_learner=False)
-    handler = subrl_rl_service.make_actor_handler(learner, args)
+    handler = parts_rl_service.make_actor_handler(learner, args)
     return learner, output, ThreadingHTTPServer(("127.0.0.1", 0), handler)
 
 

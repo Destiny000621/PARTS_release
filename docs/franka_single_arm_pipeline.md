@@ -9,7 +9,7 @@ the VLA, which can continue with the next cable.
 
 The validated Franka cable selector, verifier and primitives
 ([`real_robot/artifacts/franka_cable_insert`](../real_robot/artifacts/franka_cable_insert))
-and the SAM3 server ([`serve_sam3_hf.py`](../real_robot/services/serve_sam3_hf.py))
+and the SAM3 server ([`serve_sam3_hf.py`](../real_robot/services/franka/serve_sam3_hf.py))
 are included in this repository, copied unchanged from the Franka revision used
 for the reported experiments. Reported results and demonstrations are on the
 [project website](https://destiny000621.github.io/PARTS/). The commands
@@ -22,7 +22,7 @@ rerun on the Franka here.
 |---|---|---|
 | Learner, actor, replay | [`parts_rl_service.py`](../real_robot/services/parts_rl_service.py), [`serve_replay.py`](../real_robot/services/serve_replay.py) | Included; dimensions are CLI arguments |
 | Cable selector/verifier | [`franka_cable_insert`](../real_robot/artifacts/franka_cable_insert) | Included in this repository |
-| SAM3 service | [`serve_sam3_hf.py`](../real_robot/services/serve_sam3_hf.py) | Included; Hugging Face Transformers backend |
+| SAM3 service | [`serve_sam3_hf.py`](../real_robot/services/franka/serve_sam3_hf.py) | Included; Hugging Face Transformers backend |
 | Frozen VLA | [OpenPI `Franka_single_arm`](https://github.com/Destiny000621/openpi/tree/479b38bf79ffd16a6f493dc85d5f6051f1b9c2b7) | Published adapter, crop, feature hook and seed tools |
 | Robot loop and sessions | `avantbot/policies/subtask/`, `config/sessions/policy/franka_subtask_rl_cable_insert{,_eval}.yaml` | Validated workstation checkout; not distributed |
 | Replay storage dependency | [openpi-RLT](https://github.com/Yyshadow/openpi-RLT) `rlt_online_rl/src` | Separate dependency; retain the workstation revision |
@@ -222,7 +222,7 @@ uv run python scripts/serve_policy.py --port=8111 policy:checkpoint \
 **T2 — perception:**
 
 ```bash
-"$PARTS_PYTHON" "$PARTS_ROOT/real_robot/services/serve_sam3_hf.py" --port 8114
+"$PARTS_PYTHON" "$PARTS_ROOT/real_robot/services/franka/serve_sam3_hf.py" --port 8114
 ```
 
 The avantbot perception client also needs its configured VLM lanes for unplug,

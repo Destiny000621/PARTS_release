@@ -147,7 +147,7 @@ dimensions alone do not make checkpoints or replay interchangeable.
 PARTS_release/
 ├── coding_agent/       # artifact authoring, feedback and reusable agent skill
 ├── real_robot/
-│   ├── services/       # actor, learner, replay, migration and checking tools
+│   ├── services/       # shared actor/learner and replay; earbud/, lego/, franka/ task tools
 │   ├── artifacts/      # task selectors, verifiers and reset primitives
 │   └── tasks/          # task authoring contracts
 ├── integrations/       # pinned YAM companion patches and license notices
@@ -159,7 +159,8 @@ Checkpoints are written to `checkpoints/` at run time; that directory is not
 tracked.
 
 This repository contains real-world RL code. The previous method name, SubRL,
-remains in compatibility imports and existing data/checkpoint names; see
+remains only in data and integration identifiers such as `~/subrl_runs`, W&B
+project names and the `SUBRL_*` flags read by the integration patches; see
 [migration notes](docs/parts_migration.md). The YAM integration patch keeps the
 upstream `limb` loader name `vials_artifacts`, which the LEGO and earbud tasks
 use to load their artifacts; the vials task itself is not part of this release.

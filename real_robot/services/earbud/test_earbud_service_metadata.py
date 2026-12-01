@@ -3,9 +3,15 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
-import subrl_rl_service as service
-from test_subrl_control_side import invoke
-from test_subrl_service import args
+import pathlib as _pathlib
+import sys as _sys
+_SERVICES_DIR = _pathlib.Path(__file__).resolve().parents[1]  # shared PARTS services
+if str(_SERVICES_DIR) not in _sys.path:
+    _sys.path.insert(0, str(_SERVICES_DIR))
+
+import parts_rl_service as service
+from test_parts_control_side import invoke
+from test_parts_service import args
 
 
 class EarbudServiceMetadataTests(unittest.TestCase):
@@ -13,7 +19,7 @@ class EarbudServiceMetadataTests(unittest.TestCase):
         a = args(skill="earbud_insert2_right", run_name="earbud_chain_rl2_v1",
                  ckpt="/tmp/rl2/learner.pt", replay_journal="/tmp/rl2/replay_journal.pkl",
                  no_learner=True)
-        learner = service.SubRLLearner(a)
+        learner = service.PARTSLearner(a)
         result = invoke(service.make_actor_handler(learner, a), "/healthz", method="GET")
         health = json.loads(result.wfile.getvalue())
         self.assertEqual(result.status, 200)
@@ -24,7 +30,7 @@ class EarbudServiceMetadataTests(unittest.TestCase):
 
     def test_eval_rejects_episode_posts_without_metrics_or_snapshots(self):
         a = args(no_learner=True)
-        learner = service.SubRLLearner(a)
+        learner = service.PARTSLearner(a)
         tracking = Mock()
         handler = service.make_actor_handler(learner, a, tracking)
         with patch.object(service, "write_snapshot") as snapshot:

@@ -13,11 +13,11 @@ import numpy as np
 import torch
 
 import serve_replay as replay
-import subrl_offline_buffer as offline
-import subrl_rl_service as service
-from subrl_side_contract import parse_visual_feature, require_visual_feature
-from test_subrl_control_side import invoke, NETWORKS
-from test_subrl_service import args
+import parts_offline_buffer as offline
+import parts_rl_service as service
+from parts_side_contract import parse_visual_feature, require_visual_feature
+from test_parts_control_side import invoke, NETWORKS
+from test_parts_service import args
 
 FEATURE = "lego_left_wrist80_head20_v1"
 OTHER = "lego_other_visual_v1"
@@ -62,12 +62,12 @@ class VisualFeatureTests(unittest.TestCase):
     def test_checkpoint_feature_mismatch_never_changes_any_network_or_counter(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "learner.pt"
-            target = service.SubRLLearner(feature_args())
+            target = service.PARTSLearner(feature_args())
             target.updates, target.param_version = 2, 3
             before = {name: {key: value.clone() for key, value in getattr(target, name).state_dict().items()}
                       for name in NETWORKS}
             for incoming in (None, OTHER):
-                source = service.SubRLLearner(feature_args(visual_feature=incoming))
+                source = service.PARTSLearner(feature_args(visual_feature=incoming))
                 source.updates = 10
                 source.save(path)
                 self.assertFalse(target.load(path))
@@ -78,7 +78,7 @@ class VisualFeatureTests(unittest.TestCase):
             target.save(path)
             self.assertEqual(torch.load(path)["visual_feature"], FEATURE)
             self.assertTrue(target.load(path))
-            legacy = service.SubRLLearner(feature_args(visual_feature=None))
+            legacy = service.PARTSLearner(feature_args(visual_feature=None))
             self.assertFalse(legacy.load(path))
             legacy.save(path)
             ck = torch.load(path)
@@ -105,7 +105,7 @@ class VisualFeatureTests(unittest.TestCase):
             self.assertFalse(path.exists())
 
     def test_feature_update_gate_precedes_model_optimizer_and_counters(self):
-        learner = service.SubRLLearner(feature_args())
+        learner = service.PARTSLearner(feature_args())
         before = {name: {key: value.clone() for key, value in getattr(learner, name).state_dict().items()}
                   for name in NETWORKS}
         for value in (None, OTHER):
@@ -234,7 +234,7 @@ class VisualFeatureTests(unittest.TestCase):
                     a = feature_args(replay_url="http://unused", replay_journal=None, warmup_min=1,
                                      warmup_episodes=0, offline_updates=0, utd=1, batch_size=2,
                                      pos_frac=.5, update_interval_s=0, snapshot_every_episodes=0)
-                    learner = service.SubRLLearner(a)
+                    learner = service.PARTSLearner(a)
                     stats = SimpleNamespace(json=lambda: dict(size=2, max_episode_id=0, adds_total=2,
                                                              control_side="left", visual_feature=incoming if stage == "stats" else FEATURE))
                     response = SimpleNamespace(raise_for_status=lambda: None,
@@ -257,7 +257,7 @@ class VisualFeatureTests(unittest.TestCase):
             a = feature_args(replay_journal=source, snapshot_dir=tmp, skill="lego_left", snapshot_replay=True)
             service.ensure_replay_contract(a)
             source.write_bytes(pickle.dumps(row()))
-            learner = service.SubRLLearner(a)
+            learner = service.PARTSLearner(a)
             with contextlib.redirect_stdout(io.StringIO()):
                 service.write_snapshot(learner, a, 1, 1, 1)
             snap = next((pathlib.Path(tmp) / "lego_left").glob("ep0001_*"))
@@ -294,7 +294,7 @@ class VisualFeatureTests(unittest.TestCase):
         a = feature_args(replay_url="http://unused", replay_journal=None, warmup_min=1,
                          warmup_episodes=0, offline_updates=0, utd=1, batch_size=2,
                          pos_frac=.5, update_interval_s=0, snapshot_every_episodes=0)
-        learner = service.SubRLLearner(a)
+        learner = service.PARTSLearner(a)
         stats = SimpleNamespace(json=lambda: dict(size=2, max_episode_id=0, adds_total=2,
                                                  control_side="left", visual_feature=FEATURE))
         response = SimpleNamespace(raise_for_status=lambda: None,

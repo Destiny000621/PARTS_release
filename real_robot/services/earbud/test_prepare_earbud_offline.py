@@ -9,9 +9,15 @@ import unittest
 
 import numpy as np
 
+import pathlib as _pathlib
+import sys as _sys
+_SERVICES_DIR = _pathlib.Path(__file__).resolve().parents[1]  # shared PARTS services
+if str(_SERVICES_DIR) not in _sys.path:
+    _sys.path.insert(0, str(_SERVICES_DIR))
+
 from prepare_earbud_offline import (read_journal_prefix, validate_prefix,
                                     verify_selection)
-from subrl_offline_buffer import cmd_build
+from parts_offline_buffer import cmd_build
 
 
 def transition(*, success=0, done=True, stage="rl0", step_id=0):

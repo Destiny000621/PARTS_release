@@ -1,13 +1,13 @@
 """Learner-wire smoke for the Franka port (no robot, CPU, scratch ports).
 
-Validates the full SubRL data path with Franka dimensions (z 2048 / proprio 10 /
-action 10 / chunk 50): subrl_rl_service boots and spawns the openpi-RLT replay
+Validates the full PARTS data path with Franka dimensions (z 2048 / proprio 10 /
+action 10 / chunk 50): parts_rl_service boots and spawns the openpi-RLT replay
 child, /infer serves a (50, 10) zero residual pre-warmup, RLTTransition pushes to
 /extend are accepted and journaled, /episode advances the warmup counter, the
 TD3+BC learner starts updating once warmup passes, and /infer keeps serving.
 
-Run:  SUBRL_RLT_SRC=~/Desktop/openpi-RLT/rlt_online_rl/src \
-      ~/venvs/subrl/bin/python real_robot/services/smoke_franka_wire.py
+Run:  PARTS_RLT_SRC=/path/to/openpi-RLT/rlt_online_rl/src \
+      python real_robot/services/franka/smoke_franka_wire.py
 """
 
 from __future__ import annotations
@@ -76,12 +76,12 @@ def main() -> None:
     scratch = pathlib.Path(tempfile.mkdtemp(prefix="subrl_smoke_"))
     env = dict(os.environ)
     env.setdefault(
-        "SUBRL_RLT_SRC", str(pathlib.Path.home() / "Desktop/openpi-RLT/rlt_online_rl/src")
+        "PARTS_RLT_SRC", str(pathlib.Path.home() / "Desktop/openpi-RLT/rlt_online_rl/src")
     )
     proc = subprocess.Popen(
         [
             sys.executable,
-            str(HERE / "subrl_rl_service.py"),
+            str(HERE.parent / "parts_rl_service.py"),
             "--port", "9105", "--replay-url", REPLAY, "--device", "cpu", "--no-wandb",
             "--z-dim", str(Z), "--proprio-dim", str(P), "--action-dim", str(A),
             "--chunk-len", str(C), "--hidden", "512",

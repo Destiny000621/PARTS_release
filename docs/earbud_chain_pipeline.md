@@ -158,9 +158,9 @@ three residual actors and learners on CPU and limit each process to two
 OpenMP/MKL threads. The SFT and perception services retain their own devices.
 
 ```bash
-OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 "$PARTS_PYTHON" $PARTS_ROOT/real_robot/services/serve_earbud_stage.py --stage rl0 --mode train --device cpu
-OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 "$PARTS_PYTHON" $PARTS_ROOT/real_robot/services/serve_earbud_stage.py --stage rl1 --mode train --device cpu
-OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 "$PARTS_PYTHON" $PARTS_ROOT/real_robot/services/serve_earbud_stage.py --stage rl2 --mode train --device cpu
+OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 "$PARTS_PYTHON" $PARTS_ROOT/real_robot/services/earbud/serve_earbud_stage.py --stage rl0 --mode train --device cpu
+OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 "$PARTS_PYTHON" $PARTS_ROOT/real_robot/services/earbud/serve_earbud_stage.py --stage rl1 --mode train --device cpu
+OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 "$PARTS_PYTHON" $PARTS_ROOT/real_robot/services/earbud/serve_earbud_stage.py --stage rl2 --mode train --device cpu
 ```
 
 If a stage is already running on GPU, stop it with Ctrl+C in its terminal so
@@ -219,12 +219,12 @@ never overwritten.
 
 ```bash
 cd $PARTS_ROOT
-"$PARTS_PYTHON" real_robot/services/migrate_earbud_insertion_joints.py \
+"$PARTS_PYTHON" real_robot/services/earbud/migrate_earbud_insertion_joints.py \
   --stage rl1 \
   --checkpoint $HOME/subrl_runs/earbud_chain_rl1_v1/learner.pt \
   --replay $HOME/subrl_runs/earbud_chain_rl1_v1/replay_journal.pkl \
   --output-dir $HOME/subrl_runs/earbud_chain_rl1_joints_v1
-"$PARTS_PYTHON" real_robot/services/migrate_earbud_insertion_joints.py \
+"$PARTS_PYTHON" real_robot/services/earbud/migrate_earbud_insertion_joints.py \
   --stage rl2 \
   --checkpoint $HOME/subrl_runs/earbud_chain_rl2_v1/learner.pt \
   --replay $HOME/subrl_runs/earbud_chain_rl2_v1/replay_journal.pkl \
@@ -259,7 +259,7 @@ Measure headroom after inference warmup and the first learner updates.
 Run the static checker first; after starting services, include the live mode:
 
 ```bash
-$LIMB_ROOT/.venv/bin/python $PARTS_ROOT/real_robot/services/check_earbud_pipeline.py --services training
+$LIMB_ROOT/.venv/bin/python $PARTS_ROOT/real_robot/services/earbud/check_earbud_pipeline.py --services training
 cd $LIMB_ROOT
 uv run limb record --config-path \
   configs/yam_subtask_rl_earbud_chain3.yaml \
@@ -289,9 +289,9 @@ Use evaluation backends instead of training backends on the same earbud actor
 ports. Start each in a separate terminal:
 
 ```bash
-"$PARTS_PYTHON" $PARTS_ROOT/real_robot/services/serve_earbud_stage.py --stage rl0 --mode eval
-"$PARTS_PYTHON" $PARTS_ROOT/real_robot/services/serve_earbud_stage.py --stage rl1 --mode eval
-"$PARTS_PYTHON" $PARTS_ROOT/real_robot/services/serve_earbud_stage.py --stage rl2 --mode eval
+"$PARTS_PYTHON" $PARTS_ROOT/real_robot/services/earbud/serve_earbud_stage.py --stage rl0 --mode eval
+"$PARTS_PYTHON" $PARTS_ROOT/real_robot/services/earbud/serve_earbud_stage.py --stage rl1 --mode eval
+"$PARTS_PYTHON" $PARTS_ROOT/real_robot/services/earbud/serve_earbud_stage.py --stage rl2 --mode eval
 ```
 
 RL0 defaults to its historical checkpoint. RL1/RL2 default to the corrected
@@ -305,7 +305,7 @@ the service rejects `/episode` updates, including accidental posts that could
 otherwise trigger a snapshot.
 
 ```bash
-$LIMB_ROOT/.venv/bin/python $PARTS_ROOT/real_robot/services/check_earbud_pipeline.py --services evaluation
+$LIMB_ROOT/.venv/bin/python $PARTS_ROOT/real_robot/services/earbud/check_earbud_pipeline.py --services evaluation
 cd $LIMB_ROOT
 uv run limb record --config-path \
   configs/yam_subtask_rl_earbud_chain3.yaml \

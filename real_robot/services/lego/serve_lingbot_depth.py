@@ -11,7 +11,7 @@ Benchmark (2026-08-03, GT frames, RGB-only mode): standing/fallen 5/6 with the
 raw classifier, 6/6 with the min-size gate below; GPU 112 ms median, CPU ~13 s.
 
 Run (GPU when the box has ~2 GB free; CPU works for functional tests):
-    /path/to/lingbot-venv/bin/python $PARTS_ROOT/real_robot/services/serve_lingbot_depth.py \
+    /path/to/lingbot-venv/bin/python $PARTS_ROOT/real_robot/services/lego/serve_lingbot_depth.py \
         --port 8115 --device cuda
 Client: perception.make_vial_detector(backend="lingbot_depth")  (SUBRL_LINGBOT_URL
 overrides http://127.0.0.1:8115).

@@ -83,7 +83,7 @@ legacy identities. Run once per stage, with a distinct checkpoint for each:
 
 ```bash
 export PARTS_STAGE=rl1  # rl0, rl1 or rl2; start all three in separate terminals
-"$PARTS_PYTHON" "$PARTS_ROOT/real_robot/services/serve_earbud_stage.py" \
+"$PARTS_PYTHON" "$PARTS_ROOT/real_robot/services/earbud/serve_earbud_stage.py" \
   --stage "$PARTS_STAGE" --mode eval --device "$PARTS_DEVICE" \
   --checkpoint "$PARTS_EVAL_CKPT"
 ```
@@ -122,7 +122,7 @@ stage's port. Task checkers also inspect the robot-side configuration:
 export LIMB_ROOT=/absolute/path/to/limb
 
 # Choose the checker matching the config you will launch.
-"$LIMB_ROOT/.venv/bin/python" "$PARTS_ROOT/real_robot/services/check_lego_dual_pipeline.py" \
+"$LIMB_ROOT/.venv/bin/python" "$PARTS_ROOT/real_robot/services/lego/check_lego_dual_pipeline.py" \
   --services evaluation
 ```
 

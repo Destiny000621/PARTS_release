@@ -7,7 +7,7 @@ import types
 import unittest
 from unittest.mock import Mock, patch
 
-import subrl_rl_service as service
+import parts_rl_service as service
 
 
 class ActorPortStartupTests(unittest.TestCase):
@@ -15,12 +15,12 @@ class ActorPortStartupTests(unittest.TestCase):
         wandb = types.SimpleNamespace(init=Mock())
         stderr = io.StringIO()
         with (
-            patch.object(sys, "argv", ["subrl_rl_service.py", "--device", "cpu",
+            patch.object(sys, "argv", ["parts_rl_service.py", "--device", "cpu",
                                       "--port", "43210", "--run-name", "duplicate"]),
             patch.dict(sys.modules, {"wandb": wandb}),
             patch.object(service, "ThreadingHTTPServer",
                          side_effect=OSError(errno.EADDRINUSE, "Address already in use")) as bind,
-            patch.object(service, "SubRLLearner") as learner,
+            patch.object(service, "PARTSLearner") as learner,
             patch.object(service, "ensure_replay_contract") as contract,
             patch.object(service.pathlib.Path, "mkdir") as mkdir,
             patch.object(service.threading, "Thread") as thread,

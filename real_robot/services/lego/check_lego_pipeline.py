@@ -11,7 +11,7 @@ import urllib.request
 
 from omegaconf import OmegaConf
 
-ROOT = pathlib.Path(__file__).resolve().parents[3]
+ROOT = pathlib.Path(__file__).resolve().parents[4]
 LIMB = ROOT / "limb"
 PROMPT = "sort the legos into containers by color"
 GRIPPER_ACTION_MASK = [0, 0, 0, 0, 0, 0, 1]

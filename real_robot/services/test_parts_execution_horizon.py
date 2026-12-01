@@ -13,12 +13,12 @@ import numpy as np
 import torch
 
 import serve_replay as replay
-import subrl_rl_service as service
-import subrl_offline_buffer as offline
-from subrl_side_contract import parse_execute_steps, parse_valid_steps
-from test_subrl_service import args
-from test_subrl_control_side import invoke, NETWORKS
-from test_subrl_visual_feature import FEATURE, MASK
+import parts_rl_service as service
+import parts_offline_buffer as offline
+from parts_side_contract import parse_execute_steps, parse_valid_steps
+from test_parts_service import args
+from test_parts_control_side import invoke, NETWORKS
+from test_parts_visual_feature import FEATURE, MASK
 
 
 def hargs(**changes):
@@ -66,12 +66,12 @@ class ExecutionHorizonTests(unittest.TestCase):
     def test_checkpoint_execution_identity_precedes_all_network_mutations(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "learner.pt"
-            target = service.SubRLLearner(hargs())
+            target = service.PARTSLearner(hargs())
             target.updates, target.param_version = 2, 3
             before = {name: {key: value.clone() for key, value in getattr(target, name).state_dict().items()}
                       for name in NETWORKS}
             for incoming in (None, 50):
-                source = service.SubRLLearner(hargs(execute_steps=incoming))
+                source = service.PARTSLearner(hargs(execute_steps=incoming))
                 source.updates = 10
                 source.save(path)
                 self.assertFalse(target.load(path))
@@ -82,7 +82,7 @@ class ExecutionHorizonTests(unittest.TestCase):
             target.save(path)
             self.assertEqual(torch.load(path)["execute_steps"], 25)
             self.assertTrue(target.load(path))
-            legacy = service.SubRLLearner(hargs(execute_steps=None))
+            legacy = service.PARTSLearner(hargs(execute_steps=None))
             self.assertFalse(legacy.load(path))
 
     def test_replay_contract_execution_identity_is_immutable(self):
@@ -184,7 +184,7 @@ class ExecutionHorizonTests(unittest.TestCase):
         a = hargs(replay_url="http://unused", replay_journal=None, warmup_min=1,
                   warmup_episodes=0, offline_updates=0, utd=1, batch_size=2,
                   pos_frac=.5, update_interval_s=0, snapshot_every_episodes=0)
-        learner = service.SubRLLearner(a)
+        learner = service.PARTSLearner(a)
         data = batch()
         data["valid_steps"] = np.array([0, 50])
         stats = SimpleNamespace(json=lambda: dict(size=2, max_episode_id=0, adds_total=2,
@@ -206,7 +206,7 @@ class ExecutionHorizonTests(unittest.TestCase):
     def test_temporal_mask_preserves_prefix_and_full_window_but_stops_padding_gradients(self):
         for clone, q_weight in ((0, 0.0), (1, 0.0), (1, .15)):
             with self.subTest(clone=clone, q_weight=q_weight):
-                learner = service.SubRLLearner(hargs(succ_bc_clone=clone, q_weight=q_weight))
+                learner = service.PARTSLearner(hargs(succ_bc_clone=clone, q_weight=q_weight))
                 with torch.no_grad():
                     for parameter in learner.actor.parameters():
                         parameter.zero_()
@@ -238,7 +238,7 @@ class ExecutionHorizonTests(unittest.TestCase):
                 np.testing.assert_array_equal(data["action_chunk"][0, 3:], np.full((47, 7), 8.0))
 
     def test_bootstrap_uses_gamma50_for_full_windows_and_zero_for_short_terminal(self):
-        learner = service.SubRLLearner(hargs())
+        learner = service.PARTSLearner(hargs())
         data = batch()
         data["rewards"][0, 2] = 1
         data["rewards"][0, 3:] = 100  # must be masked out
@@ -257,7 +257,7 @@ class ExecutionHorizonTests(unittest.TestCase):
         torch.testing.assert_close(targets[1], expected)
 
     def test_invalid_or_missing_valid_steps_precedes_optimizer_updates(self):
-        learner = service.SubRLLearner(hargs())
+        learner = service.PARTSLearner(hargs())
         for value in (None, np.array([0, 50]), np.array([51, 50]), np.array([2.5, 50]),
                       np.array([True, True]), np.array([[3], [50]]), np.array([3, 25])):
             data = batch()
@@ -276,7 +276,7 @@ class ExecutionHorizonTests(unittest.TestCase):
             record = row(3)
             record["rewards"][2] = 1
             source.write_bytes(pickle.dumps(record))
-            learner = service.SubRLLearner(a)
+            learner = service.PARTSLearner(a)
             with contextlib.redirect_stdout(io.StringIO()):
                 service.write_snapshot(learner, a, 1, 1, 1)
             snap = next((pathlib.Path(tmp) / "lego_left").glob("ep0001_*"))

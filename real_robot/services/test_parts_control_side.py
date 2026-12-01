@@ -13,10 +13,10 @@ from unittest.mock import Mock, patch
 import numpy as np
 import torch
 
-import subrl_offline_buffer as offline
-import subrl_rl_service as service
-from subrl_side_contract import parse_control_side, validate_journal_control_side
-from test_subrl_service import args
+import parts_offline_buffer as offline
+import parts_rl_service as service
+from parts_side_contract import parse_control_side, validate_journal_control_side
+from test_parts_service import args
 
 
 MASK = "0,0,0,0,0,0,1"
@@ -67,12 +67,12 @@ class ControlSideTests(unittest.TestCase):
     def test_checkpoint_wrong_or_missing_side_never_mutates_networks_or_counters(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "learner.pt"
-            target = service.SubRLLearner(args(control_side="right", action_mask=MASK))
+            target = service.PARTSLearner(args(control_side="right", action_mask=MASK))
             target.updates, target.param_version = 2, 3
             before = {name: {key: value.clone() for key, value in getattr(target, name).state_dict().items()}
                       for name in NETWORKS}
             for source_side in (None, "left"):
-                source = service.SubRLLearner(args(control_side=source_side, action_mask=MASK))
+                source = service.PARTSLearner(args(control_side=source_side, action_mask=MASK))
                 source.updates, source.param_version = 11, 12
                 source.save(path)
                 original = path.read_bytes()
@@ -83,7 +83,7 @@ class ControlSideTests(unittest.TestCase):
                     for name in NETWORKS:
                         for key, value in getattr(target, name).state_dict().items():
                             torch.testing.assert_close(value, before[name][key], rtol=0, atol=0)
-            matching = service.SubRLLearner(args(control_side="right", action_mask=MASK))
+            matching = service.PARTSLearner(args(control_side="right", action_mask=MASK))
             matching.updates = 7
             matching.save(path)
             self.assertEqual(torch.load(path)["control_side"], "right")
@@ -93,13 +93,13 @@ class ControlSideTests(unittest.TestCase):
     def test_unset_checkpoint_compatibility_does_not_erase_explicit_identity(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "learner.pt"
-            legacy = service.SubRLLearner(args(action_mask=MASK))
+            legacy = service.PARTSLearner(args(action_mask=MASK))
             legacy.save(path)
             checkpoint = torch.load(path)
             del checkpoint["control_side"]
             torch.save(checkpoint, path)
             self.assertTrue(legacy.load(path))
-            explicit = service.SubRLLearner(args(control_side="left", action_mask=MASK))
+            explicit = service.PARTSLearner(args(control_side="left", action_mask=MASK))
             self.assertFalse(explicit.load(path))
             explicit.save(path)
             self.assertFalse(legacy.load(path))
@@ -211,7 +211,7 @@ class ControlSideTests(unittest.TestCase):
                      snapshot_dir=tmp, skill="lego_left", snapshot_replay=True)
             service.ensure_replay_contract(a)
             journal.write_bytes(pickle.dumps(transition("left")))
-            learner = service.SubRLLearner(a)
+            learner = service.PARTSLearner(a)
             with contextlib.redirect_stdout(io.StringIO()):
                 service.write_snapshot(learner, a, 1, 1, 1)
             snapshot = next((pathlib.Path(tmp) / "lego_left").glob("ep0001_*"))

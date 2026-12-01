@@ -180,7 +180,7 @@ class EarbudStageLauncherTests(unittest.TestCase):
         self.assertFalse((self.historical_runs / "dry_run_test").exists())
         self.assertIn(f"COPY {self.seed} ->", output.getvalue())
         self.assertIn(f"COPY {self.default_replays['rl1']} ->", output.getvalue())
-        self.assertNotIn("subrl_rl_service", set(sys.modules) - before_modules)
+        self.assertNotIn("parts_rl_service", set(sys.modules) - before_modules)
         self.assertNotIn("torch", set(sys.modules) - before_modules)
 
     def test_eval_never_prepares_run_or_replay(self):

@@ -24,8 +24,9 @@ import tempfile
 import numpy as np
 import torch
 
-if str(Path(__file__).resolve().parent) not in sys.path:
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+for _p in (Path(__file__).resolve().parent, Path(__file__).resolve().parents[1]):  # task folder, shared services
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 from parts_rl_service import ChunkActor, QNet
 from parts_side_contract import parse_valid_steps, parse_wire_action_mask
 

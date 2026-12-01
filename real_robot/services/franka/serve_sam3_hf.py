@@ -13,7 +13,7 @@ checkpoint via transformers (promptable concept segmentation with a text prompt)
 Prereq: ``huggingface-cli login`` with an account granted access to facebook/sam3.
 
 Run:
-    ~/venvs/subrl/bin/python real_robot/services/serve_sam3_hf.py --port 8114
+    ~/venvs/subrl/bin/python real_robot/services/franka/serve_sam3_hf.py --port 8114
 """
 
 # NOTE: no `from __future__ import annotations` — FastAPI cannot resolve

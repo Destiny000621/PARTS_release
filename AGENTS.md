@@ -9,8 +9,9 @@ human-feedback iteration, replay curation or training/evaluation setup, read
 The user’s current task contract and feedback take precedence over dated task
 plans. Preserve the physical side, visual-feature identity, action mask/units,
 chunk execution contract and replay lineage unless the requested change modifies
-them explicitly. Historical PARTS identifiers remain compatibility interfaces;
-use PARTS for new method prose and canonical service entry points.
+them explicitly. Historical SubRL identifiers remain only where data or the integration patches
+use them (`~/subrl_runs`, W&B projects, `SUBRL_*` flags); use PARTS names for
+new prose and service entry points.
 
 The robot runtime and frozen VLA integration live in companion repositories;
 see [integrations](integrations/README.md). This repository contains real-world

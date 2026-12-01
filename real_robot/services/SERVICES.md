@@ -1,9 +1,21 @@
 # PARTS real-robot services
 
 PARTS is **Policy Adaptation with RL on Targeted Subtasks**. Its canonical actor
-and learner entry point is `parts_rl_service.py`. The old `subrl_rl_service.py`
-command remains compatible. This guide describes service roles; task guides own
-the concrete camera, stage, feature and action contracts.
+and learner entry point is `parts_rl_service.py`. This guide describes service
+roles; task guides own the concrete camera, stage, feature and action contracts.
+
+## Layout
+
+| Folder | Contents |
+|---|---|
+| `real_robot/services/` | Shared by every task: actor/learner (`parts_rl_service.py`), replay (`serve_replay.py`), offline curation (`parts_offline_buffer.py`), the side/mask contract (`parts_side_contract.py`) and their tests |
+| [`earbud/`](earbud) | Earbud stage launcher, offline preparation, insertion-joint migration, DINOv2 seating verifier, config checks and tests |
+| [`lego/`](lego) | LEGO config checks (gripper-only, dual-arm, seven-action), seven-action migration, depth service for resets, tests |
+| [`franka/`](franka) | SAM3 perception server and the CPU learner-wire smoke test for the Franka cable task |
+
+Scripts in the task folders add the shared folder to `sys.path`, so run them by
+path from the repository root, for example
+`python real_robot/services/earbud/serve_earbud_stage.py --help`.
 
 For reusable launch templates, start with [training commands](../../docs/training.md)
 or [evaluation commands](../../docs/evaluation.md). They use explicit policy,
@@ -114,7 +126,7 @@ Use the checker corresponding to the config actually launched. For arm7:
 
 ```bash
 $LIMB_ROOT/.venv/bin/python \
-  "$PARTS_ROOT/real_robot/services/check_lego_arm7_pipeline.py" \
+  "$PARTS_ROOT/real_robot/services/lego/check_lego_arm7_pipeline.py" \
   --mode evaluation --services \
   --right-ckpt /absolute/path/to/right/learner.pt \
   --left-ckpt /absolute/path/to/left/learner.pt
